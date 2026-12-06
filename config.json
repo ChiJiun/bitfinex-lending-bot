@@ -5,7 +5,7 @@
   "publish_every_minutes": 15,
   "currencies": {
     "USD": {
-      "enabled": true,
+      "enabled": false,
       "min_offer_size": 150,
       "max_offer_size": 5000,
       "num_ladder_steps": 4,
@@ -25,7 +25,7 @@
       "max_lend_amount": 0
     },
     "UST": {
-      "enabled": false,
+      "enabled": true,
       "min_offer_size": 150,
       "max_offer_size": 5000,
       "num_ladder_steps": 4,
