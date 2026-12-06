@@ -81,6 +81,12 @@ def summary(client: bot.Bitfinex, currency: str) -> dict:
     lent_total = sum(p["amount"] for p in lent)
     weighted_rate = (sum(p["rate_pct"] * p["amount"] for p in lent) / lent_total) if lent_total else 0.0
 
+    # Bitfinex 放贷利息入账(category 28)通常已是「实领」净额。
+    # 平台费一般不会再单独给一行 ledger,因此默认按公开 15% 费率反推账面毛利息与服务费,
+    # 并标记 fee_estimated=true。若日后抓到真实费用行,可改 fee_mode。
+    FEE_PCT = 0.15
+    KEEP_PCT = 1.0 - FEE_PCT
+
     daily = defaultdict(float)
     for entry in funding_payments(client, currency):
         daily[day_str(entry[L_MTS])] += float(entry[L_AMOUNT] or 0)
@@ -92,6 +98,28 @@ def summary(client: bot.Bitfinex, currency: str) -> dict:
     sum7 = sum(v for d, v in daily.items() if d > cutoff7)
     sum30 = sum(v for d, v in daily.items() if d > cutoff30)
     chart_days = sorted(daily)[-60:]
+    window_total = sum(daily.values())
+    window_days = max(len(chart_days), 1)
+    # 窗口实领年化:用「实际有记录的天数」与「当前在贷本金」,避免假装 30 天
+    window_apr_pct = (
+        (window_total / window_days) * 365 / lent_total * 100
+        if lent_total and window_total else 0.0
+    )
+    daily_rows = []
+    for d in chart_days:
+        net = float(daily[d])
+        gross = net / KEEP_PCT if KEEP_PCT else net
+        fee = gross - net
+        daily_rows.append({
+            "date": d,
+            "amount": net,          # 兼容旧字段 = 实领
+            "net": net,
+            "gross": gross,
+            "fee": fee,
+            "fee_estimated": True,
+        })
+    gross_total = window_total / KEEP_PCT if KEEP_PCT else window_total
+    fee_total = gross_total - window_total
 
     return {
         "currency": currency,
@@ -104,9 +132,16 @@ def summary(client: bot.Bitfinex, currency: str) -> dict:
             "today": daily.get(today, 0.0),
             "d7": sum7,
             "d30": sum30,
-            "window_total": sum(daily.values()),
+            "window_total": window_total,
+            "net_total": window_total,
+            "gross_total": gross_total,
+            "fee_total": fee_total,
+            "fee_mode": "estimated_15pct",
+            "fee_note": "服务费按 Bitfinex 标准 15% 平台费从实领反推(估算),非单独账本费用行",
+            "window_days": len(chart_days),
+            "window_apr_pct": window_apr_pct,
             "est_apr_pct": (sum30 / 30 * 365 / balance * 100) if balance else 0.0,
-            "daily": [{"date": d, "amount": daily[d]} for d in chart_days],
+            "daily": daily_rows,
         },
     }
 
