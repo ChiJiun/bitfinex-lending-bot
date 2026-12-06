@@ -397,7 +397,9 @@
   .raw-toggle summary {
     cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 700;
     padding: 10px 0;
+    white-space: normal;
   }
+  .raw-toggle[open] summary { margin-bottom: 8px; }
   .tags { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
   .tag {
     font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
@@ -580,17 +582,22 @@
   </div>
 
   <div id="view-detail" class="view" hidden>
-    <div class="sec">放贷中 · 相同条件已合并</div>
-    <div class="detail-summary" id="lentSummary">加载中…</div>
-    <div id="lentGroups"></div>
-    <details class="raw-toggle">
-      <summary>展开逐笔明细表</summary>
+    <details class="raw-toggle" id="lentFold">
+      <summary id="lentSummary">放贷中 · 加载中…</summary>
+      <div id="lentGroups"></div>
+    </details>
+    <details class="raw-toggle" id="lentTableFold">
+      <summary id="lentTableSummary">展开逐笔明细表</summary>
       <div id="lentTable"></div>
     </details>
-    <div class="sec">挂单等待成交</div>
-    <div id="offerTable"></div>
-    <div class="sec">运行记录</div>
-    <div id="runsFull"></div>
+    <details class="raw-toggle" id="offerFold">
+      <summary id="offerSummary">挂单等待成交</summary>
+      <div id="offerTable"></div>
+    </details>
+    <details class="raw-toggle" id="runsFold">
+      <summary id="runsSummary">运行记录</summary>
+      <div id="runsFull"></div>
+    </details>
   </div>
 
   <div id="view-settings" class="view" hidden>
@@ -824,6 +831,10 @@ function renderStatus() {
 function renderRuns(hostId, limit) {
   const runs = payload.runs || [];
   const host = document.getElementById(hostId);
+  const runsSum = document.getElementById("runsSummary");
+  if (runsSum && hostId === "runsFull") {
+    runsSum.textContent = runs.length ? `运行记录 · ${runs.length} 条` : "运行记录 · 暂无";
+  }
   if (!runs.length) { host.innerHTML = '<div class="empty">暂无记录</div>'; return; }
   const capped = limit != null;
   const show = capped ? runs.slice(0, limit) : runs;
@@ -1128,17 +1139,15 @@ function renderDetail(d, unit) {
   const groups = groupLoans(items);
   const offers = d.offers || [];
   const lentTotal = Number(d.lent.total) || 0;
-  const nextExp = items.reduce((m, p) => {
-    const x = Number(p.expires_ms) || 0;
-    return x && (!m || x < m) ? x : m;
-  }, 0);
   const sumEl = document.getElementById("lentSummary");
   if (!groups.length) {
-    sumEl.textContent = "当前没有放贷中部位";
+    sumEl.textContent = "放贷中 · 暂无";
   } else {
-    const left = daysLeft(nextExp);
-    sumEl.innerHTML = `<b>${groups.length}</b> 组 · <b>${items.length}</b> 笔 · 合计 <b>${fmt(lentTotal, 2)} ${esc(unit)}</b>` +
-      (left ? ` · 最近到期 <b>${esc(left)}</b>` : "");
+    sumEl.textContent = `放贷中 · ${items.length} 笔 · 合计 ${fmt(lentTotal, 2)} ${unit}`;
+  }
+  const tableSum = document.getElementById("lentTableSummary");
+  if (tableSum) {
+    tableSum.textContent = items.length ? `展开逐笔明细表 · ${items.length} 笔` : "展开逐笔明细表 · 暂无";
   }
 
   document.getElementById("lentGroups").innerHTML = groups.length ? groups.map(g => {
@@ -1201,6 +1210,15 @@ function renderDetail(d, unit) {
         <div><span>状态</span><b>等待成交</b></div>
       </div>
     </div>`).join("") : '<div class="empty">当前没有挂单</div>';
+  const offerSum = document.getElementById("offerSummary");
+  if (offerSum) {
+    if (!offers.length) {
+      offerSum.textContent = "挂单等待成交 · 暂无";
+    } else {
+      const offerTotal = offers.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+      offerSum.textContent = `挂单等待成交 · ${offers.length} 笔 · ${fmt(offerTotal, 2)} ${unit}`;
+    }
+  }
   renderDetailRuns();
 }
 
@@ -1343,6 +1361,8 @@ setInterval(refresh, 60000);
   if (v === "detail" || v === "settings") setView(v);
   if (q.get("expand") === "1") {
     const openFirst = () => {
+      const fold = document.getElementById("lentFold");
+      if (fold) fold.open = true;
       const card = document.querySelector("details.loan-card");
       if (card) card.open = true;
     };
