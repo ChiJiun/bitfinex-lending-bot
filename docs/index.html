@@ -524,8 +524,6 @@
           </div>
           <div class="hint" id="feeNote"></div>
         </section>
-        <div class="sec">最近运行</div>
-        <div id="runsPreview"></div>
       </div>
     </div>
   </div>
@@ -789,12 +787,11 @@ function renderRuns(hostId, limit) {
     </details>`).join("");
   if (runs.length > RUN_PREVIEW) {
     html += capped
-      ? `<button type="button" class="more" onclick="runsExpanded=true;renderOverviewRuns();renderDetailRuns()">展开更多（共 ${runs.length} 次）</button>`
-      : `<button type="button" class="more" onclick="runsExpanded=false;renderOverviewRuns();renderDetailRuns()">收起，只看最近 ${RUN_PREVIEW} 次</button>`;
+      ? `<button type="button" class="more" onclick="runsExpanded=true;renderDetailRuns()">展开更多（共 ${runs.length} 次）</button>`
+      : `<button type="button" class="more" onclick="runsExpanded=false;renderDetailRuns()">收起，只看最近 ${RUN_PREVIEW} 次</button>`;
   }
   host.innerHTML = html;
 }
-function renderOverviewRuns() { renderRuns("runsPreview", runsExpanded ? null : RUN_PREVIEW); }
 function renderDetailRuns() { renderRuns("runsFull", runsExpanded ? null : RUN_PREVIEW); }
 
 function historyLabel(daily, d30, d7) {
@@ -962,7 +959,6 @@ function renderOverview(d, unit) {
     document.getElementById("chartHint").textContent = `实领合计 +${fmt(sum, 2)} · ${meta.rows.length} 个交易日`;
   }
 
-  renderOverviewRuns();
 }
 
 function renderDetail(d, unit) {
