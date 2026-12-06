@@ -211,6 +211,7 @@
   }
   .kpi .lab {
     font-size: 12px; font-weight: 700; color: var(--muted);
+    white-space: nowrap;
   }
   .kpi .num {
     margin-top: 8px;
@@ -224,8 +225,19 @@
     margin-top: 7px; font-size: 12px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .kpi .sub.pair {
-    white-space: normal; line-height: 1.4; overflow: visible;
+  .kpi.split {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px;
+    align-items: start;
+  }
+  .kpi.split .col { min-width: 0; }
+  .kpi.split .lab { font-size: 11px; letter-spacing: 0; }
+  .kpi.split .num {
+    margin-top: 6px;
+    font-size: clamp(1.15rem, 5vw, 1.4rem);
+  }
+  .kpi.split .hint {
+    margin-top: 3px; font-size: 11px; color: var(--muted); font-weight: 600;
+    white-space: nowrap;
   }
 
   /* ===== Panels ===== */
@@ -317,6 +329,22 @@
   .loan-head, .offer-head {
     display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
   }
+  details.loan-card { cursor: pointer; }
+  details.loan-card > summary {
+    list-style: none; cursor: pointer;
+  }
+  details.loan-card > summary::-webkit-details-marker { display: none; }
+  details.loan-card .loan-peek {
+    margin-top: 8px; font-size: 12px; color: var(--muted); font-weight: 600;
+    display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline;
+  }
+  details.loan-card .loan-peek b { color: var(--text); font-weight: 800; }
+  details.loan-card .loan-toggle {
+    margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--mint);
+  }
+  details.loan-card[open] .loan-toggle-open { display: none; }
+  details.loan-card:not([open]) .loan-toggle-close { display: none; }
+  details.loan-card .loan-detail { margin-top: 4px; }
   .loan-count { font-size: 15px; font-weight: 800; }
   .loan-each { margin-top: 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
   .loan-total, .offer-amt {
@@ -858,25 +886,64 @@ function renderOverview(d, unit) {
     : null;
   const histSub = historyLabel(d.earnings.daily, d.earnings.d30, d.earnings.d7);
   const tomorrowNet = tomorrow * 0.85;
-  const cards = [
-    { lab: "预计明日毛利息", num: "+" + fmt(tomorrow, 2), pos: true,
-      sub: items.length ? `实领约 +${fmt(tomorrowNet, 2)}（扣15%后）` : "当前无在贷" },
-    { lab: "在贷日息", num: lentTotal ? fmt(d.lent.weighted_rate_pct, 4) + "%" : "–", pos: !!lentTotal,
-      sub: lentTotal
-        ? `实领约 ${fmt(d.lent.weighted_rate_pct * 0.85, 4)}%（扣15%后）\n年化 ${fmt(d.lent.apr_pct, 1)}%，实际约 ${fmt(d.lent.apr_pct * 0.85, 1)}%`
-        : "无在贷",
-      pair: !!lentTotal },
-    { lab: "窗口实领", num: "+" + fmt(d.earnings.window_total != null ? d.earnings.window_total : d.earnings.d30, 2), pos: true,
-      sub: histSub },
-    { lab: "挂单利率", num: offerRate != null ? fmt(offerRate, 4) + "%" : "–",
-      sub: offers.length ? `${offers.length} 笔待成交` : "暂无挂单" },
-  ];
-  document.getElementById("kpis").innerHTML = cards.map(c => `
+  const grossApr = lentTotal ? d.lent.apr_pct : 0;
+  const netApr = grossApr * 0.85;
+  const kpiHtml = [];
+  if (items.length) {
+    kpiHtml.push(`
+    <div class="kpi split">
+      <div class="col">
+        <div class="lab">预计明日收益</div>
+        <div class="num pos">+${fmt(tomorrow, 2)}</div>
+      </div>
+      <div class="col">
+        <div class="lab">实际收益</div>
+        <div class="num pos">+${fmt(tomorrowNet, 2)}</div>
+        <div class="hint">扣15%后</div>
+      </div>
+    </div>`);
+  } else {
+    kpiHtml.push(`
     <div class="kpi">
-      <div class="lab">${esc(c.lab)}</div>
-      <div class="num ${c.pos ? "pos" : ""}">${esc(c.num)}</div>
-      <div class="sub${c.pair ? " pair" : ""}" title="${esc((c.sub || "").replace("\n", " · "))}">${esc(c.sub || "").replace("\n", "<br>")}</div>
-    </div>`).join("");
+      <div class="lab">预计明日收益</div>
+      <div class="num">–</div>
+      <div class="sub">当前无在贷</div>
+    </div>`);
+  }
+  if (lentTotal) {
+    kpiHtml.push(`
+    <div class="kpi split">
+      <div class="col">
+        <div class="lab">在贷年化</div>
+        <div class="num pos">${fmt(grossApr, 1)}%</div>
+      </div>
+      <div class="col">
+        <div class="lab">实际年化</div>
+        <div class="num pos">${fmt(netApr, 1)}%</div>
+        <div class="hint">扣15%后</div>
+      </div>
+    </div>`);
+  } else {
+    kpiHtml.push(`
+    <div class="kpi">
+      <div class="lab">在贷年化</div>
+      <div class="num">–</div>
+      <div class="sub">无在贷</div>
+    </div>`);
+  }
+  kpiHtml.push(`
+    <div class="kpi">
+      <div class="lab">窗口实领</div>
+      <div class="num pos">+${fmt(d.earnings.window_total != null ? d.earnings.window_total : d.earnings.d30, 2)}</div>
+      <div class="sub">${esc(histSub)}</div>
+    </div>`);
+  kpiHtml.push(`
+    <div class="kpi">
+      <div class="lab">挂单利率</div>
+      <div class="num">${offerRate != null ? esc(fmt(offerRate, 4) + "%") : "–"}</div>
+      <div class="sub">${offers.length ? esc(offers.length + " 笔待成交") : "暂无挂单"}</div>
+    </div>`);
+  document.getElementById("kpis").innerHTML = kpiHtml.join("");
 
   // Interest history + 收益详情
   const daily = d.earnings.daily || [];
@@ -926,8 +993,8 @@ function renderOverview(d, unit) {
       </tr>`).join("");
   }
   document.getElementById("feeNote").textContent = e.fee_note ||
-    (feeEst ? "说明：实领来自 Bitfinex 入账；账面/服务费按 15% 平台费估算。预计明日毛利息来自在贷日息合计，与实领不是同一口径。" :
-      "说明：预计明日毛利息来自在贷日息合计，与实领不是同一口径。");
+    (feeEst ? "说明：实领来自 Bitfinex 入账；账面/服务费按 15% 平台费估算。预计明日收益是在贷毛利息合计，实际收益为扣15%后的估算，与已入账的今日实领不是同一口径。" :
+      "说明：预计明日收益是在贷毛利息合计，实际收益为扣15%后的估算，与已入账的今日实领不是同一口径。");
 
   const sum = meta.net;
   const list = document.getElementById("dayList");
@@ -993,25 +1060,36 @@ function renderDetail(d, unit) {
     const left = daysLeft(g.expires_ms);
     const soon = left && (left === "已到期" || left === "不到 1 天" || /^约 [1-3] 天$/.test(left));
     return `
-    <div class="loan-card">
-      <div class="loan-head">
-        <div>
-          <div class="loan-count">${g.count} 笔</div>
-          <div class="loan-each">每笔 ${fmt(g.amountEach, 2)} ${esc(unit)}</div>
+    <details class="loan-card">
+      <summary>
+        <div class="loan-head">
+          <div>
+            <div class="loan-count">${g.count} 笔</div>
+            <div class="loan-each">每笔 ${fmt(g.amountEach, 2)} ${esc(unit)}</div>
+          </div>
+          <div class="loan-total">${fmt(g.total, 2)}</div>
         </div>
-        <div class="loan-total">${fmt(g.total, 2)}</div>
+        <div class="loan-peek">
+          <span>在贷年化 <b>${fmt(g.apr_pct, 1)}%</b></span>
+          <span>实际年化 <b>${fmt(g.apr_pct * 0.85, 1)}%</b></span>
+          <span class="${soon ? "soon" : ""}">到期 ${esc(left || "–")}</span>
+        </div>
+        <div class="loan-toggle loan-toggle-open">展开交易细节</div>
+        <div class="loan-toggle loan-toggle-close">收起交易细节</div>
+      </summary>
+      <div class="loan-detail">
+        <div class="loan-grid">
+          <div><span>日息</span><b>${fmt(g.rate_pct, 4)}%</b><i>实领 ${fmt(g.rate_pct * 0.85, 4)}%</i></div>
+          <div><span>在贷年化</span><b>${fmt(g.apr_pct, 1)}%</b><i>实际年化 ${fmt(g.apr_pct * 0.85, 1)}%</i></div>
+          <div><span>期限</span><b>${g.period} 天</b></div>
+          <div><span>状态</span><b>${g.used ? "生息中" : "已提供"}</b></div>
+        </div>
+        <div class="loan-expire">
+          <span>到期 ${esc(ts(g.expires_ms))}</span>
+          <strong class="${soon ? "soon" : ""}">${esc(left || "–")}</strong>
+        </div>
       </div>
-      <div class="loan-grid">
-        <div><span>日息</span><b>${fmt(g.rate_pct, 4)}%</b><i>实领 ${fmt(g.rate_pct * 0.85, 4)}%</i></div>
-        <div><span>年化</span><b>${fmt(g.apr_pct, 1)}%</b><i>实际 ${fmt(g.apr_pct * 0.85, 1)}%</i></div>
-        <div><span>期限</span><b>${g.period} 天</b></div>
-        <div><span>状态</span><b>${g.used ? "生息中" : "已提供"}</b></div>
-      </div>
-      <div class="loan-expire">
-        <span>到期 ${esc(ts(g.expires_ms))}</span>
-        <strong class="${soon ? "soon" : ""}">${esc(left || "–")}</strong>
-      </div>
-    </div>`;
+    </details>`;
   }).join("") : '<div class="empty">目前没有放贷中部位</div>';
 
   document.getElementById("lentTable").innerHTML = table(
@@ -1175,8 +1253,17 @@ document.getElementById("cfgPw").addEventListener("keydown", e => { if (e.key ==
 refresh();
 setInterval(refresh, 300000);
 (function applyViewQuery() {
-  const v = new URLSearchParams(location.search).get("view");
+  const q = new URLSearchParams(location.search);
+  const v = q.get("view");
   if (v === "detail" || v === "settings") setView(v);
+  if (q.get("expand") === "1") {
+    const openFirst = () => {
+      const card = document.querySelector("details.loan-card");
+      if (card) card.open = true;
+    };
+    openFirst();
+    setTimeout(openFirst, 400);
+  }
 })();
 </script>
 </body>
