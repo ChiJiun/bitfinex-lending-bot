@@ -1,6 +1,6 @@
 {
   "_說明": "所有利率單位都是「每日利率 %」。0.02 = 0.02%/日,約年化 7.3%。定價錨定「全市場實際成交價」:分別看 2 天期與 7 天期市場最近 band_hours 小時的成交利率分布,每筆資金挑目標價較高的市場掛出;掛單剛送出時掛在第 start_percentile 分位,隨時間線性降到第 floor_percentile 分位(decay_minutes 分鐘降完),偏高就撤單重掛。天期硬性上限 7 天(程式寫死,max_period_days 設更大也會被壓回),2 天期市場的單只有利率達「近一週尖峰」(spike_percentile 分位)才鎖滿上限天期。",
-  "paused": true,
+  "paused": false,
   "loop_interval_seconds": 60,
   "publish_every_minutes": 15,
   "currencies": {
