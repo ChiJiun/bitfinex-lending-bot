@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0f0c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
   :root {
@@ -23,7 +26,8 @@
     --pad: 16px;
     --nav: 62px;
     --safe-b: env(safe-area-inset-bottom, 0px);
-    --font: "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --font: "IBM Plex Sans", "SF Pro Text", "PingFang SC", "Noto Sans SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --num: "IBM Plex Sans", "SF Pro Display", "Helvetica Neue", "Noto Sans SC", sans-serif;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -37,7 +41,12 @@
       var(--bg);
     line-height: 1.45;
     padding-bottom: calc(var(--nav) + var(--safe-b) + 16px);
-    font-feature-settings: "tnum" 1;
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
+  .num, .amt, .balance, .group-amt, .loan-total, .kpi .num, .day .v, .alloc-row .amt, .loan-grid b {
+    font-family: var(--num);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "zero" 1;
   }
   button, select, input { font: inherit; color: var(--text); }
   button { cursor: pointer; }
@@ -249,14 +258,49 @@
     margin: 18px 0 10px; font-size: 12px; font-weight: 750;
     color: var(--muted); letter-spacing: .06em; text-transform: uppercase;
   }
-  .group {
-    background: var(--surface); border: 1px solid var(--line);
-    border-radius: 18px; padding: 13px 14px; margin-bottom: 8px;
+  .group, .loan-card, .offer-card {
+    background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 40%), var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px; padding: 14px; margin-bottom: 10px;
+    box-shadow: 0 10px 24px rgba(0,0,0,.18);
   }
-  .group-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-  .group-title { font-size: 14px; font-weight: 750; }
-  .group-amt { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .group-sub { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .loan-head, .offer-head {
+    display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
+  }
+  .loan-count { font-size: 15px; font-weight: 800; }
+  .loan-each { margin-top: 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .loan-total, .offer-amt {
+    font-size: 1.2rem; font-weight: 800; white-space: nowrap; letter-spacing: -.02em;
+  }
+  .loan-grid, .offer-grid {
+    margin-top: 12px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .loan-grid div, .offer-grid div {
+    background: rgba(8,12,10,.4); border: 1px solid rgba(42,58,47,.7);
+    border-radius: 14px; padding: 9px 10px;
+  }
+  .loan-grid span, .offer-grid span {
+    display: block; font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 3px;
+  }
+  .loan-grid b, .offer-grid b { font-size: 13px; font-weight: 800; }
+  .loan-expire, .offer-time {
+    margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(42,58,47,.75);
+    display: flex; justify-content: space-between; gap: 8px; align-items: baseline;
+    font-size: 12px; color: var(--muted);
+  }
+  .loan-expire strong, .offer-time strong { color: var(--text); font-weight: 800; font-size: 13px; }
+  .loan-expire .soon { color: var(--sand); }
+  .detail-summary {
+    margin: 0 0 10px; padding: 12px 14px; border-radius: 16px;
+    background: var(--surface2); border: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); font-weight: 600;
+  }
+  .detail-summary b { color: var(--text); font-weight: 800; }
+  .raw-toggle summary {
+    cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 700;
+    padding: 10px 0;
+  }
   .tags { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
   .tag {
     font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
@@ -303,21 +347,25 @@
     font-size: 13px; font-weight: 700; color: var(--muted);
   }
 
-  .note { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 0 0 12px; }
+  .note {
+    color: var(--muted); font-size: 12.5px; line-height: 1.75; margin: 0 0 14px;
+    padding: 12px 14px; border-radius: 16px; background: var(--surface2); border: 1px solid var(--line);
+  }
   .box {
-    background: var(--surface2); border: 1px solid var(--line);
-    border-radius: 16px; padding: 14px; margin-bottom: 10px;
+    background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 45%), var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px; padding: 16px; margin-bottom: 12px;
   }
-  .box h3 { margin: 0 0 10px; font-size: 14px; }
-  .fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  @media (min-width: 720px) { .fields { grid-template-columns: 1fr 1fr; } }
+  .box h3 { margin: 0 0 12px; font-size: 14px; font-weight: 800; }
+  .fields { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 720px) { .fields { grid-template-columns: 1fr 1fr; gap: 12px 16px; } }
   .field { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-  .field label { flex: 1; color: var(--muted); }
+  .field label { flex: 1; color: var(--muted); line-height: 1.35; }
   .field input[type=number], #cfgLock input {
-    width: 110px; background: var(--surface); border: 1px solid var(--line);
-    border-radius: 10px; padding: 8px 10px; text-align: right;
+    width: 118px; background: var(--surface2); border: 1px solid var(--line);
+    border-radius: 12px; padding: 9px 11px; text-align: right;
   }
-  #cfgLock input { width: min(220px, 100%); text-align: left; }
+  #cfgLock input { width: min(240px, 100%); text-align: left; }
   .field .apr { width: 58px; text-align: right; color: var(--mint); font-size: 12px; }
   #cfgJson {
     width: 100%; height: 180px; margin-top: 8px; background: #0b120e; color: #b7c9bc;
@@ -334,8 +382,10 @@
     padding: 10px 14px; font-weight: 700;
   }
   #cfgLock {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 50%), var(--surface);
+    border: 1px solid var(--line); border-radius: 18px; padding: 16px;
+    box-shadow: 0 10px 24px rgba(0,0,0,.16);
   }
   #cfgErr { color: var(--rose); font-size: 13px; }
 
@@ -424,10 +474,11 @@
 
   <div id="view-detail" class="view" hidden>
     <div class="sec">放贷中 · 相同条件已合并</div>
+    <div class="detail-summary" id="lentSummary">加载中…</div>
     <div id="lentGroups"></div>
-    <details style="margin-top:8px">
-      <summary style="cursor:pointer;color:var(--muted);font-size:13px;font-weight:700">展开逐笔明细表</summary>
-      <div id="lentTable" style="margin-top:8px"></div>
+    <details class="raw-toggle">
+      <summary>展开逐笔明细表</summary>
+      <div id="lentTable"></div>
     </details>
     <div class="sec">挂单等待成交</div>
     <div id="offerTable"></div>
@@ -461,7 +512,7 @@
   </div>
 </main>
 
-<footer>绿叶放贷 · 全新布局 2026-12 · 数据时间 <span id="updatedFoot">–</span></footer>
+<footer>绿叶放贷 · 数据时间 <span id="updatedFoot">–</span></footer>
 
 <nav class="nav" aria-label="主导航">
   <button type="button" class="on" data-view="overview" onclick="setView('overview')"><span class="ico">◎</span>总览</button>
@@ -478,6 +529,23 @@ const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 const displayCcy = c => (c === "UST" ? "USDT" : c);
+function daysLeft(ms) {
+  if (!ms) return null;
+  const d = (ms - Date.now()) / 86400000;
+  if (d < 0) return "已到期";
+  if (d < 1) return "不到 1 天";
+  return `约 ${Math.ceil(d)} 天`;
+}
+function fmtAmt(n) {
+  const x = Number(n) || 0;
+  if (x > 0 && x < 0.01) return fmt(x, 4);
+  return fmt(x, 2);
+}
+function idleCopy(available) {
+  if (available <= 0) return { count: "无余额", amt: "0.00", tip: null };
+  if (available < 0.01) return { count: "少量闲置", amt: fmt(available, 4), tip: "不足最小挂单" };
+  return { count: "可挂出", amt: fmt(available, 2), tip: null };
+}
 
 function setView(name) {
   for (const id of ["overview", "detail", "settings"])
@@ -636,18 +704,19 @@ function renderOverview(d, unit) {
   document.getElementById("heroShare").textContent =
     lentTotal > 0 ? `已放贷 ${fmt(pct(lentTotal), 0)}%` : "暂无放贷";
 
+  const idle = idleCopy(available);
   const rows = [
-    { name: "放贷中", count: `${items.length} 笔`, amt: lentTotal, p: pct(lentTotal), color: "var(--mint)" },
-    { name: "挂单中", count: `${offers.length} 笔`, amt: offerTotal, p: pct(offerTotal), color: "var(--sky)" },
-    { name: "闲置", count: available > 0 ? "可挂出" : "无余额", amt: available, p: pct(available), color: "var(--sand)" },
+    { name: "放贷中", count: `${items.length} 笔`, amtText: fmt(lentTotal, 2), p: pct(lentTotal), color: "var(--mint)", tip: null },
+    { name: "挂单中", count: `${offers.length} 笔`, amtText: fmt(offerTotal, 2), p: pct(offerTotal), color: "var(--sky)", tip: null },
+    { name: "闲置", count: idle.count, amtText: idle.amt, p: pct(available), color: "var(--sand)", tip: idle.tip },
   ];
   // Full-width rows: amount never shares a cramped 3-col cell
   document.getElementById("alloc").innerHTML = rows.map(r => `
     <div class="alloc-row">
       <div class="name">${esc(r.name)}</div>
       <div class="name" style="color:var(--text)">${esc(r.count)}</div>
-      <div class="amt" style="color:${r.color}">${fmt(r.amt, 2)}</div>
-      <div class="meta"><span>${esc(unit)}</span><span>${fmt(r.p, 1)}%</span></div>
+      <div class="amt" style="color:${r.color}">${esc(r.amtText)}</div>
+      <div class="meta"><span>${r.tip ? esc(r.tip) : esc(unit)}</span><span>${fmt(r.p, 1)}%</span></div>
     </div>`).join("");
   document.getElementById("allocBar").innerHTML =
     `<i class="lent" style="width:${pct(lentTotal).toFixed(2)}%"></i>` +
@@ -730,33 +799,72 @@ function renderOverview(d, unit) {
 }
 
 function renderDetail(d, unit) {
-  const groups = groupLoans(d.lent.items || []);
-  document.getElementById("lentGroups").innerHTML = groups.length ? groups.map(g => `
-    <div class="group">
-      <div class="group-top">
-        <div class="group-title">${g.count} 笔 × ${fmt(g.amountEach, 2)} ${esc(unit)}</div>
-        <div class="group-amt">${fmt(g.total, 2)}</div>
+  const items = d.lent.items || [];
+  const groups = groupLoans(items);
+  const offers = d.offers || [];
+  const lentTotal = Number(d.lent.total) || 0;
+  const nextExp = items.reduce((m, p) => {
+    const x = Number(p.expires_ms) || 0;
+    return x && (!m || x < m) ? x : m;
+  }, 0);
+  const sumEl = document.getElementById("lentSummary");
+  if (!groups.length) {
+    sumEl.textContent = "当前没有放贷中部位";
+  } else {
+    const left = daysLeft(nextExp);
+    sumEl.innerHTML = `<b>${groups.length}</b> 组 · <b>${items.length}</b> 笔 · 合计 <b>${fmt(lentTotal, 2)} ${esc(unit)}</b>` +
+      (left ? ` · 最近到期 <b>${esc(left)}</b>` : "");
+  }
+
+  document.getElementById("lentGroups").innerHTML = groups.length ? groups.map(g => {
+    const left = daysLeft(g.expires_ms);
+    const soon = left && (left === "已到期" || left === "不到 1 天" || /^约 [1-3] 天$/.test(left));
+    return `
+    <div class="loan-card">
+      <div class="loan-head">
+        <div>
+          <div class="loan-count">${g.count} 笔</div>
+          <div class="loan-each">每笔 ${fmt(g.amountEach, 2)} ${esc(unit)}</div>
+        </div>
+        <div class="loan-total">${fmt(g.total, 2)}</div>
       </div>
-      <div class="group-sub">日息 ${fmt(g.rate_pct, 4)}% · 年化 ${fmt(g.apr_pct, 1)}% · ${g.period} 天</div>
-      <div class="tags">
-        <span class="tag ${g.used ? "" : "mute"}">${g.used ? "生息中" : "已提供"}</span>
-        <span class="tag mute">开始 ${ts(g.opened_ms)}</span>
-        <span class="tag mute">到期 ${ts(g.expires_ms)}</span>
+      <div class="loan-grid">
+        <div><span>日息</span><b>${fmt(g.rate_pct, 4)}%</b></div>
+        <div><span>年化</span><b>${fmt(g.apr_pct, 1)}%</b></div>
+        <div><span>期限</span><b>${g.period} 天</b></div>
+        <div><span>状态</span><b>${g.used ? "生息中" : "已提供"}</b></div>
       </div>
-    </div>`).join("") : '<div class="empty">目前没有放贷中部位</div>';
+      <div class="loan-expire">
+        <span>到期 ${esc(ts(g.expires_ms))}</span>
+        <strong class="${soon ? "soon" : ""}">${esc(left || "–")}</strong>
+      </div>
+    </div>`;
+  }).join("") : '<div class="empty">目前没有放贷中部位</div>';
 
   document.getElementById("lentTable").innerHTML = table(
     ["状态", "金额", "日利率", "年化", "天数", "开始", "到期"],
-    (d.lent.items || []).map(p => [
+    items.map(p => [
       p.used ? '<span class="tag">生息中</span>' : '<span class="tag mute">已提供</span>',
       fmt(p.amount, 2), fmt(p.rate_pct, 4) + "%", fmt(p.apr_pct, 1) + "%",
       p.period, ts(p.opened_ms), ts(p.expires_ms),
     ]));
 
-  document.getElementById("offerTable").innerHTML = table(
-    ["挂单时间", "金额", "日利率", "年化", "天数"],
-    (d.offers || []).map(o => [ts(o.created_ms), fmt(o.amount, 2), fmt(o.rate_pct, 4) + "%",
-                               fmt(o.apr_pct, 1) + "%", o.period]));
+  document.getElementById("offerTable").innerHTML = offers.length ? offers.map(o => `
+    <div class="offer-card">
+      <div class="offer-head">
+        <div>
+          <div class="loan-count">挂单</div>
+          <div class="loan-each">${esc(ts(o.created_ms))}</div>
+        </div>
+        <div class="offer-amt">${fmt(o.amount, 2)} ${esc(unit)}</div>
+      </div>
+      <div class="offer-grid">
+        <div><span>日息</span><b>${fmt(o.rate_pct, 4)}%</b></div>
+        <div><span>年化</span><b>${fmt(o.apr_pct, 1)}%</b></div>
+        <div><span>期限</span><b>${o.period} 天</b></div>
+        <div><span>状态</span><b>等待成交</b></div>
+      </div>
+    </div>`).join("") : '<div class="empty">当前没有挂单</div>';
   renderDetailRuns();
 }
 
@@ -893,6 +1001,10 @@ function copyCfg() {
 document.getElementById("cfgPw").addEventListener("keydown", e => { if (e.key === "Enter") unlockSettings(); });
 refresh();
 setInterval(refresh, 300000);
+(function applyViewQuery() {
+  const v = new URLSearchParams(location.search).get("view");
+  if (v === "detail" || v === "settings") setView(v);
+})();
 </script>
 </body>
 </html>
