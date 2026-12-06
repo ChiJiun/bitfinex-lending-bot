@@ -270,8 +270,8 @@
     color: #052e16; background: linear-gradient(180deg, #86efac, #4ade80); border-color: transparent;
   }
 
-  /* Short history: day list instead of sparse chart */
-  .daylist { display: grid; gap: 8px; }
+  /* Kept for compatibility; short-history day bars are no longer shown (line chart instead) */
+  .daylist { display: none; }
   .day {
     display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center;
   }
@@ -285,6 +285,7 @@
     border-radius: 999px; min-width: 2px;
   }
   .day .v { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--mint); white-space: nowrap; }
+  #chartTitle { margin-top: 4px; }
   #chartWrap { height: 230px; display: none; }
   #chartWrap.show { display: block; }
   .hint { margin-top: 10px; font-size: 12px; color: var(--muted); }
@@ -555,7 +556,8 @@
             <div class="chips" id="rangeChips"></div>
           </div>
           <div class="earn-cards" id="earnCards"></div>
-          <div id="dayList" class="daylist"></div>
+          <div class="sec" id="chartTitle" hidden>每日实领</div>
+          <div id="dayList" class="daylist" hidden></div>
           <div id="chartWrap"><canvas id="chart"></canvas></div>
           <div class="hint" id="chartHint"></div>
           <div class="sec" style="margin-top:14px">每日收益</div>
@@ -1006,41 +1008,101 @@ function renderOverview(d, unit) {
   const sum = meta.net;
   const list = document.getElementById("dayList");
   const wrap = document.getElementById("chartWrap");
-  if (meta.rows.length < 8) {
+  const title = document.getElementById("chartTitle");
+  if (list) { list.hidden = true; list.innerHTML = ""; }
+  if (!meta.rows.length) {
     wrap.classList.remove("show");
+    if (title) title.hidden = true;
     if (chart) { chart.destroy(); chart = null; }
-    const max = Math.max(...meta.rows.map(x => x.net), 0.0001);
-    list.style.display = "grid";
-    list.innerHTML = meta.rows.length ? meta.rows.slice().reverse().map(x => {
-      const w = Math.max(2, x.net / max * 100);
-      return `<div class="day">
-        <div class="d">${esc(x.date.slice(5))}</div>
-        <div class="track"><span style="width:${w.toFixed(1)}%"></span></div>
-        <div class="v">+${fmt(x.net, 2)}</div>
-      </div>`;
-    }).join("") : '<div class="empty">暂无每日利息</div>';
-    document.getElementById("chartHint").textContent =
-      meta.rows.length ? `实领合计 +${fmt(sum, 2)} · 仅 ${meta.rows.length} 个交易日有记录` : "暂无每日利息历史";
+    document.getElementById("chartHint").textContent = "暂无每日利息历史";
   } else {
-    list.style.display = "none";
-    list.innerHTML = "";
+    if (title) title.hidden = false;
     wrap.classList.add("show");
     const labels = meta.rows.map(x => x.date.slice(5));
     const values = meta.rows.map(x => x.net);
+    const n = values.length;
+    const pointR = n <= 4 ? 5 : (n <= 14 ? 4 : 3);
     if (chart) chart.destroy();
     chart = new Chart(document.getElementById("chart"), {
-      type: "bar",
-      data: { labels, datasets: [{ data: values, backgroundColor: "#4ade80", borderRadius: 6, maxBarThickness: 26 }] },
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: "每日实领",
+          data: values,
+          borderColor: "#4ade80",
+          backgroundColor: "rgba(74, 222, 128, 0.14)",
+          fill: true,
+          tension: n < 3 ? 0 : 0.3,
+          borderWidth: 2.5,
+          pointRadius: pointR,
+          pointHoverRadius: pointR + 2,
+          pointBackgroundColor: "#4ade80",
+          pointBorderColor: "#0a0f0c",
+          pointBorderWidth: 2,
+          pointHitRadius: 16,
+        }],
+      },
       options: {
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        interaction: { mode: "index", intersect: false },
+        layout: { padding: { top: 10, right: 10 } },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#182119",
+            titleColor: "#f2f7f3",
+            bodyColor: "#4ade80",
+            borderColor: "#2a3a2f",
+            borderWidth: 1,
+            displayColors: false,
+            padding: 10,
+            titleFont: { size: 12, weight: "700" },
+            bodyFont: { size: 13, weight: "800" },
+            callbacks: {
+              title: items => {
+                const i = items[0] && items[0].dataIndex;
+                return (meta.rows[i] && meta.rows[i].date) || "";
+              },
+              label: ctx => "实领 +" + fmt(ctx.parsed.y, 4),
+            },
+          },
+        },
         scales: {
-          x: { ticks: { color: "#9bb0a3", maxTicksLimit: 10 }, grid: { display: false } },
-          y: { ticks: { color: "#9bb0a3" }, grid: { color: "#24312a" } },
+          x: {
+            offset: true,
+            ticks: {
+              color: "#9bb0a3",
+              maxRotation: 0,
+              minRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: n <= 6 ? n : 6,
+              font: { size: 11, weight: "700" },
+            },
+            grid: { display: false },
+            border: { color: "#2a3a2f" },
+          },
+          y: {
+            beginAtZero: true,
+            grace: "8%",
+            ticks: {
+              color: "#9bb0a3",
+              font: { size: 11, weight: "700" },
+              maxTicksLimit: 5,
+              callback: v => {
+                if (typeof v !== "number" || !Number.isFinite(v)) return "";
+                if (Math.abs(v) < 1e-9) return "0";
+                return "+" + fmt(v, v < 0.1 ? 3 : 2);
+              },
+            },
+            grid: { color: "#24312a" },
+            border: { color: "#2a3a2f" },
+          },
         },
       },
     });
-    document.getElementById("chartHint").textContent = `实领合计 +${fmt(sum, 2)} · ${meta.rows.length} 个交易日`;
+    document.getElementById("chartHint").textContent =
+      `实领合计 +${fmt(sum, 2)} · ${n} 个交易日`;
   }
 
 }
