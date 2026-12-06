@@ -247,6 +247,12 @@
     margin-top: 3px; font-size: 11px; color: var(--muted); font-weight: 600;
     white-space: nowrap;
   }
+  .kpi.split .range {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    font-size: 11px; color: var(--muted); font-weight: 600;
+    line-height: 1.35; white-space: normal; overflow: visible;
+  }
 
   /* ===== Panels ===== */
   .panel {
@@ -889,11 +895,15 @@ function renderOverview(d, unit) {
     `<i class="offer" style="width:${pct(offerTotal).toFixed(2)}%"></i>` +
     `<i class="idle" style="width:${pct(available).toFixed(2)}%"></i>`;
 
-  const offerRate = offers.length
-    ? offers.reduce((s, o) => s + (Number(o.amount) || 0) * (Number(o.rate_pct) || 0), 0) /
-      offers.reduce((s, o) => s + (Number(o.amount) || 0), 0)
-    : null;
   const histSub = historyLabel(d.earnings.daily, d.earnings.d30, d.earnings.d7);
+  const ledger = windowMeta(d.earnings.daily || []);
+  const ledgerHint = (() => {
+    if (!ledger.rows.length) return "暂无入账记录";
+    const first = ledger.rows[0].date;
+    const last = ledger.rows[ledger.rows.length - 1].date;
+    if (ledger.rows.length === 1) return `${first} · 仅 1 日记录`;
+    return `${first} 至 ${last} · ${ledger.rows.length} 日记录`;
+  })();
   const tomorrowNet = tomorrow * 0.85;
   const grossApr = lentTotal ? d.lent.apr_pct : 0;
   const netApr = grossApr * 0.85;
@@ -947,10 +957,16 @@ function renderOverview(d, unit) {
       <div class="sub">${esc(histSub)}</div>
     </div>`);
   kpiHtml.push(`
-    <div class="kpi">
-      <div class="lab">挂单利率</div>
-      <div class="num">${offerRate != null ? esc(fmt(offerRate, 4) + "%") : "–"}</div>
-      <div class="sub">${offers.length ? esc(offers.length + " 笔待成交") : "暂无挂单"}</div>
+    <div class="kpi split">
+      <div class="col">
+        <div class="lab">总收益</div>
+        <div class="num pos">${ledger.rows.length ? "+" + fmt(ledger.net, 2) : "–"}</div>
+      </div>
+      <div class="col">
+        <div class="lab">账面</div>
+        <div class="num pos">${ledger.rows.length ? "+" + fmt(ledger.gross, 2) : "–"}</div>
+      </div>
+      <div class="range">${esc(ledgerHint)}</div>
     </div>`);
   document.getElementById("kpis").innerHTML = kpiHtml.join("");
 
