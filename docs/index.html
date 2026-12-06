@@ -715,7 +715,7 @@ async function refresh(fromButton) {
     btn.classList.add("ok");
     const txt = btn.querySelector(".txt");
     if (txt) txt.textContent = "已更新";
-    // 看板仍约每 15 分钟由 Actions 发布,这里只是重新读取已发布的 data.json
+    // 看板约每 2 分钟由 Actions 发布;每次读取都带时间戳并禁用缓存
     const line = document.getElementById("statusLine");
     if (line) {
       const tip = document.createElement("span");
@@ -1175,7 +1175,7 @@ function revealSettings() {
 const GLOBAL_FIELDS = [
   { key: "paused", label: "⏸ 暂停挂单（收回未成交单、不挂新单）", type: "bool" },
   { key: "loop_interval_seconds", label: "长跑模式每隔几秒检查一次", min: 15, step: 15 },
-  { key: "publish_every_minutes", label: "看板每隔几分钟发布一次", min: 5, step: 5 },
+  { key: "publish_every_minutes", label: "看板每隔几分钟发布一次", min: 2, step: 1 },
 ];
 const CCY_FIELDS = [
   { key: "enabled", label: "启用此币种", type: "bool" },
@@ -1251,7 +1251,7 @@ function copyCfg() {
 
 document.getElementById("cfgPw").addEventListener("keydown", e => { if (e.key === "Enter") unlockSettings(); });
 refresh();
-setInterval(refresh, 300000);
+setInterval(refresh, 60000);
 (function applyViewQuery() {
   const q = new URLSearchParams(location.search);
   const v = q.get("view");
