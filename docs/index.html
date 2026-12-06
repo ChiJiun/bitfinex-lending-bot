@@ -96,9 +96,17 @@
   #error:empty { display: none; }
 
   .hero {
-    background: linear-gradient(180deg, rgba(255,255,255,.03), transparent 42%), var(--panel);
+    position: relative; overflow: hidden;
+    background:
+      radial-gradient(420px 180px at 85% -20%, rgba(45,212,160,.18), transparent 70%),
+      linear-gradient(180deg, rgba(255,255,255,.04), transparent 42%), var(--panel);
     border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px 14px;
     box-shadow: 0 12px 28px rgba(0,0,0,.28);
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: auto -20% -40% 40%; height: 120px;
+    background: radial-gradient(circle, rgba(96,165,250,.12), transparent 70%);
+    pointer-events: none;
   }
   .hero-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .hero-ccy { font-size: 13px; font-weight: 700; }
@@ -122,14 +130,25 @@
   .split-item .v { margin-top: 4px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .split-item .s { margin-top: 3px; font-size: 11px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .split-bar {
+    margin-top: 12px; height: 8px; border-radius: 999px; overflow: hidden;
+    display: flex; background: #0a1220; border: 1px solid var(--line);
+  }
+  .split-bar span { display: block; height: 100%; }
+  .split-bar .lent { background: var(--green); }
+  .split-bar .offer { background: var(--blue); }
+  .split-bar .idle { background: var(--amber); }
 
   .metrics {
     margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   }
   .metric {
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 55%), var(--panel);
+    border: 1px solid var(--line); border-radius: var(--radius);
     padding: 14px 12px; min-width: 0;
+    transition: border-color .15s ease, transform .15s ease;
   }
+  .metric:active { transform: scale(.99); }
   .metric .k { color: var(--muted); font-size: 12px; font-weight: 600; }
   .metric .v {
     margin-top: 8px; font-size: clamp(1.1rem, 4.8vw, 1.35rem); font-weight: 800;
@@ -519,12 +538,17 @@ function renderOverview(d, unit) {
     { k: "挂单中", v: offers.length + " 笔", s: `${fmt(offerTotal, 2)} · ${fmt(pct(offerTotal), 0)}%`, c: "var(--blue)" },
     { k: "闲置", v: available > 0 ? fmt(available, 2) : "0", s: `${fmt(pct(available), 0)}%`, c: "var(--amber)" },
   ];
+  const bar = `<div class="split-bar" aria-hidden="true">
+      <span class="lent" style="width:${pct(lentTotal).toFixed(2)}%"></span>
+      <span class="offer" style="width:${pct(offerTotal).toFixed(2)}%"></span>
+      <span class="idle" style="width:${pct(available).toFixed(2)}%"></span>
+    </div>`;
   document.getElementById("split").innerHTML = split.map(x => `
     <div class="split-item">
       <div class="k">${x.k}</div>
       <div class="v" style="color:${x.c}">${esc(x.v)}</div>
       <div class="s">${esc(x.s)}</div>
-    </div>`).join("");
+    </div>`).join("") + bar;
 
   const cards = [
     {
