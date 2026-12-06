@@ -5,24 +5,25 @@
 <title>绿叶放贷看板</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#070b14">
+<meta name="theme-color" content="#060a12">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
   :root {
-    --bg: #070b14;
-    --panel: #0f1724;
-    --panel2: #141e2e;
-    --line: #243247;
-    --text: #eef3fb;
-    --muted: #8fa0b8;
-    --green: #2dd4a0;
-    --blue: #60a5fa;
-    --amber: #fbbf24;
-    --red: #f87171;
+    --bg: #060a12;
+    --panel: #0e1622;
+    --panel2: #131c2b;
+    --line: #2a3a52;
+    --text: #f3f6fb;
+    --muted: #a7b6cc;
+    --green: #3ddc9f;
+    --blue: #6eb6ff;
+    --amber: #f5c451;
+    --red: #fb7b7b;
     --radius: 18px;
     --pad: 16px;
-    --nav-h: 56px;
+    --nav-h: 58px;
     --safe-b: env(safe-area-inset-bottom, 0px);
+    --shadow: 0 10px 28px rgba(0,0,0,.32);
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -32,10 +33,13 @@
     font-family: "SF Pro Text", "PingFang SC", "Noto Sans SC", "Segoe UI", "Microsoft YaHei", sans-serif;
     color: var(--text);
     background:
-      radial-gradient(820px 380px at 50% -140px, rgba(45,212,160,.13), transparent 60%),
+      radial-gradient(760px 340px at 50% -150px, rgba(61,220,159,.11), transparent 62%),
+      radial-gradient(520px 260px at 100% 0, rgba(110,182,255,.06), transparent 55%),
       var(--bg);
-    line-height: 1.45;
-    padding-bottom: calc(var(--nav-h) + var(--safe-b) + 10px);
+    line-height: 1.5;
+    letter-spacing: 0.01em;
+    padding-bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
+    font-feature-settings: "tnum" 1;
   }
   button, select, input { font: inherit; color: var(--text); }
   button { cursor: pointer; }
@@ -73,8 +77,8 @@
   }
   .icon-btn { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; }
   .meta {
-    margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    font-size: 11px; color: var(--muted);
+    margin-top: 9px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    font-size: 12px; color: var(--muted);
   }
   .pill {
     display: inline-flex; align-items: center; gap: 6px;
@@ -111,23 +115,24 @@
   .hero-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .hero-ccy { font-size: 13px; font-weight: 700; }
   .hero-ccy span { margin-left: 8px; font-size: 11px; color: var(--muted); font-weight: 600;
-    border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+    border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; background: rgba(19,28,43,.65); }
   .hero-amt {
-    margin-top: 8px; font-size: clamp(1.9rem, 8vw, 2.4rem); font-weight: 800;
-    letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+    margin-top: 10px; font-size: clamp(2rem, 8.4vw, 2.55rem); font-weight: 800;
+    letter-spacing: -.03em; font-variant-numeric: tabular-nums;
+    line-height: 1.05;
   }
   .hero-sub { margin-top: 6px; color: var(--muted); font-size: 12px; }
   .hero-sub b { color: var(--green); font-weight: 700; }
 
   .split {
-    margin-top: 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
   }
   .split-item {
     background: var(--panel2); border: 1px solid var(--line); border-radius: 14px;
     padding: 10px 8px; text-align: center; min-width: 0;
   }
   .split-item .k { color: var(--muted); font-size: 11px; font-weight: 600; }
-  .split-item .v { margin-top: 4px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .split-item .v { margin-top: 5px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   .split-item .s { margin-top: 3px; font-size: 11px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .split-bar {
@@ -140,7 +145,7 @@
   .split-bar .idle { background: var(--amber); }
 
   .metrics {
-    margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   }
   .metric {
     background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 55%), var(--panel);
@@ -149,17 +154,17 @@
     transition: border-color .15s ease, transform .15s ease;
   }
   .metric:active { transform: scale(.99); }
-  .metric .k { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .metric .k { color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .02em; }
   .metric .v {
-    margin-top: 8px; font-size: clamp(1.1rem, 4.8vw, 1.35rem); font-weight: 800;
-    font-variant-numeric: tabular-nums; word-break: break-word;
+    margin-top: 10px; font-size: clamp(1.15rem, 5vw, 1.4rem); font-weight: 800;
+    font-variant-numeric: tabular-nums; word-break: break-word; line-height: 1.15;
   }
   .metric .v.pos { color: var(--green); }
-  .metric .s { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+  .metric .s { margin-top: 8px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 
   .panel {
     margin-top: 14px; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 18px; padding: 14px;
+    border-radius: 18px; padding: 14px 14px 12px; box-shadow: var(--shadow);
   }
   .panel-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .panel-h h2 { margin: 0; font-size: 14px; font-weight: 700; }
@@ -291,7 +296,7 @@
     </div>
   </div>
   <div class="meta">
-    <span class="pill idle" id="runStatus"><span class="dot"></span><span id="runStatusText">读取中…</span></span>
+    <span class="pill idle" id="runStatus"><span class="dot"></span><span id="runStatusText">同步中…</span></span>
     <span>数据时间 <strong id="updated" style="color:var(--text)">–</strong></span>
   </div>
 </header>
@@ -304,7 +309,7 @@
       <div>
         <section class="hero">
           <div class="hero-top">
-            <div class="hero-ccy" id="heroCcy">–<span>Funding 钱包</span></div>
+            <div class="hero-ccy" id="heroCcy">–<span>资金钱包</span></div>
             <div class="hint" id="heroShare" style="margin:0"></div>
           </div>
           <div class="hero-amt" id="heroTotal">–</div>
@@ -316,28 +321,28 @@
       <div>
         <section class="panel">
           <div class="panel-h">
-            <h2>每日利息</h2>
+            <h2>每日利息走势</h2>
             <div class="chips" id="rangeChips"></div>
           </div>
           <div id="chartWrap"><canvas id="chart"></canvas></div>
           <div class="hint" id="chartHint"></div>
         </section>
-        <div class="sec">最近运行</div>
+        <div class="sec">最近运行（默认 5 次）</div>
         <div id="runsPreview"></div>
       </div>
     </div>
   </div>
 
   <div id="view-detail" class="view" hidden>
-    <div class="sec">放贷中（合并相同条件）</div>
+    <div class="sec">放贷中 · 相同条件已合并</div>
     <div id="lentGroups"></div>
     <details style="margin-top:8px">
-      <summary style="cursor:pointer;color:var(--muted);font-size:13px;font-weight:600">查看逐笔明细表</summary>
+      <summary style="cursor:pointer;color:var(--muted);font-size:13px;font-weight:600">展开逐笔明细表</summary>
       <div id="lentTable" style="margin-top:8px"></div>
     </details>
-    <div class="sec">挂单中</div>
+    <div class="sec">挂单等待成交</div>
     <div id="offerTable"></div>
-    <div class="sec">机器人运行记录</div>
+    <div class="sec">运行记录</div>
     <div id="runsFull"></div>
   </div>
 
@@ -367,7 +372,7 @@
   </div>
 </main>
 
-<footer>由 GitHub Actions 发布 · 数据时间 <span id="updatedFoot">–</span></footer>
+<footer>数据由 Actions 自动同步 · 资金分布一眼可见 · 数据时间 <span id="updatedFoot">–</span></footer>
 
 <nav class="bottom-nav" aria-label="主导航">
   <button type="button" class="nav-btn on" data-view="overview" onclick="setView('overview')"><span class="ico">◉</span><span>总览</span></button>
@@ -474,10 +479,10 @@ function renderStatus() {
   const pill = document.getElementById("runStatus");
   const text = document.getElementById("runStatusText");
   const runs = payload.runs || [];
-  if (!runs.length) { pill.className = "pill idle"; text.textContent = "暂无运行记录"; return; }
+  if (!runs.length) { pill.className = "pill idle"; text.textContent = "暂无记录"; return; }
   const latest = runs[0];
   pill.className = "pill" + (latest.ok ? "" : " bad");
-  text.textContent = (latest.ok ? "最近运行成功" : "最近运行失败") + " · " + ts(latest.ts_ms) + (latest.dry_run ? " · DRY RUN" : "");
+  text.textContent = (latest.ok ? "最近成功" : "最近失败") + " · " + ts(latest.ts_ms) + (latest.dry_run ? " · 模拟运行" : "");
 }
 
 function renderRuns(hostId, limit) {
@@ -491,7 +496,7 @@ function renderRuns(hostId, limit) {
       <summary>
         <span>${r.ok ? "✅" : "❌"}</span>
         <span class="runTime">${ts(r.ts_ms)}</span>
-        ${r.dry_run ? '<span class="tag amber">DRY RUN</span>' : ""}
+        ${r.dry_run ? '<span class="tag amber">模拟运行</span>' : ""}
       </summary>
       <pre>${esc(r.log || "(无输出)")}</pre>
     </details>`).join("");
@@ -525,13 +530,13 @@ function renderOverview(d, unit) {
   const tomorrow = items.reduce((s, p) => s + (Number(p.amount) || 0) * (Number(p.rate_pct) || 0) / 100, 0);
   const yAmt = yesterdayAmount(d.earnings.daily);
 
-  document.getElementById("heroCcy").innerHTML = `${esc(unit)}<span>Funding 钱包</span>`;
+  document.getElementById("heroCcy").innerHTML = `${esc(unit)}<span>资金钱包</span>`;
   document.getElementById("heroTotal").textContent = fmt(balance, 2);
   document.getElementById("heroSub").innerHTML =
-    `今日收益 <b>+${fmt(today, 2)} ${esc(unit)}</b>` +
+    `今日已收利息 <b>+${fmt(today, 2)} ${esc(unit)}</b>` +
     (yAmt != null ? ` · 昨日 +${fmt(yAmt, 2)}` : "");
   document.getElementById("heroShare").textContent =
-    lentTotal > 0 ? `在贷 ${fmt(pct(lentTotal), 0)}%` : "暂无在贷";
+    lentTotal > 0 ? `已放贷占比 ${fmt(pct(lentTotal), 0)}%` : "暂无放贷";
 
   const split = [
     { k: "放贷中", v: items.length + " 笔", s: `${fmt(lentTotal, 2)} · ${fmt(pct(lentTotal), 0)}%`, c: "var(--green)" },
@@ -552,30 +557,30 @@ function renderOverview(d, unit) {
 
   const cards = [
     {
-      k: "预计明日收益",
+      k: "预计明日利息",
       v: "+" + fmt(tomorrow, 2),
       pos: true,
-      s: items.length ? `按当前 ${items.length} 笔在贷日利率合计` : "当前无在贷",
+      s: items.length ? `按 ${items.length} 笔在贷日息加总（非预测模型）` : "当前无在贷，无法估算",
     },
     {
-      k: "在贷日利率",
+      k: "在贷加权日息",
       v: lentTotal ? fmt(d.lent.weighted_rate_pct, 4) + "%" : "–",
       pos: !!lentTotal,
-      s: lentTotal ? `年化 ${fmt(d.lent.apr_pct, 1)}% · 在贷账面` : "无在贷部位",
+      s: lentTotal ? `对应年化 ${fmt(d.lent.apr_pct, 1)}%（在贷账面）` : "无在贷部位",
     },
     {
-      k: "30 日历史收益",
+      k: "近30日利息",
       v: "+" + fmt(d.earnings.d30, 2),
       pos: true,
-      s: `近 7 日 +${fmt(d.earnings.d7, 2)}`,
+      s: `含近7日 +${fmt(d.earnings.d7, 2)} ${unit}`,
     },
     {
-      k: "挂单利率",
+      k: "当前挂单利率",
       v: offers.length
         ? fmt(offers.reduce((s, o) => s + (Number(o.amount) || 0) * (Number(o.rate_pct) || 0), 0) /
               offers.reduce((s, o) => s + (Number(o.amount) || 0), 0), 4) + "%"
         : "–",
-      s: offers.length ? `${offers.length} 笔等待成交` : "当前没有挂单",
+      s: offers.length ? `${offers.length} 笔待成交` : "暂无挂单",
     },
   ];
   document.getElementById("metrics").innerHTML = cards.map(c => `
@@ -605,13 +610,13 @@ function renderOverview(d, unit) {
   if (chart) chart.destroy();
   chart = new Chart(document.getElementById("chart"), {
     type: "bar",
-    data: { labels, datasets: [{ data: values, backgroundColor: "#2dd4a0", borderRadius: 5, maxBarThickness: 28 }] },
+    data: { labels, datasets: [{ data: values, backgroundColor: "#3ddc9f", borderRadius: 5, maxBarThickness: 28 }] },
     options: {
       maintainAspectRatio: false,
       plugins: { legend: { display: false } },
       scales: {
-        x: { ticks: { color: "#8fa0b8", maxTicksLimit: 8 }, grid: { display: false } },
-        y: { ticks: { color: "#8fa0b8" }, grid: { color: "#1c2a40" } },
+        x: { ticks: { color: "#a7b6cc", maxTicksLimit: 8 }, grid: { display: false } },
+        y: { ticks: { color: "#a7b6cc" }, grid: { color: "#1e2c42" } },
       },
     },
   });
