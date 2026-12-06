@@ -415,19 +415,77 @@ def run_currency(client: Bitfinex, currency: str, cfg: dict, dry_run: bool,
 # ----------------------------------------------------------------------------
 # 主流程(單次 / 長跑)
 # ----------------------------------------------------------------------------
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=SCRIPT_DIR, check=False,
+                          capture_output=True, text=True)
+
+
+def _git_tree_clean() -> bool:
+    status = _git("status", "--porcelain")
+    return status.returncode == 0 and not (status.stdout or "").strip()
+
+
+def _rebase_keep_new_dashboard_data() -> bool:
+    """Rebase onto origin/master. On docs/data.json conflicts keep the commit being
+    replayed (newly generated dashboard data). During rebase that version is --theirs.
+    Other conflicted files keep upstream (--ours). Returns True if HEAD is clean after.
+    """
+    pull = _git("pull", "--rebase", "origin", "master")
+    if pull.returncode == 0:
+        return True
+    unmerged = _git("diff", "--name-only", "--diff-filter=U")
+    conflicted = [p.strip() for p in (unmerged.stdout or "").splitlines() if p.strip()]
+    if not conflicted:
+        _git("rebase", "--abort")
+        log(f"發佈儀表板 rebase 失敗且無衝突檔: {(pull.stderr or pull.stdout or '').strip()}")
+        return False
+    for path in conflicted:
+        if path == "docs/data.json":
+            # rebase: --theirs = 正在重放的 commit = 剛產生的 data.json
+            _git("checkout", "--theirs", "--", path)
+        else:
+            _git("checkout", "--ours", "--", path)
+        _git("add", "--", path)
+    cont = subprocess.run(
+        ["git", "-c", "core.editor=true", "rebase", "--continue"],
+        cwd=SCRIPT_DIR, check=False, capture_output=True, text=True,
+    )
+    if cont.returncode != 0:
+        _git("rebase", "--abort")
+        log(f"發佈儀表板 rebase --continue 失敗: {(cont.stderr or cont.stdout or '').strip()}")
+        return False
+    return True
+
+
 def publish_dashboard() -> None:
-    """長跑模式下定期把儀表板資料發佈出去(等同 workflow 的 publish + commit 步驟)。"""
+    """長跑模式下定期把儀表板資料發佈出去(等同 workflow 的 publish + commit 步驟)。
+
+    先在乾淨工作樹上 rebase 到 origin/master,再產生新的 data.json 並 commit,
+    避免長跑中與其他 commit 搶同一個單行 JSON 檔時 push 一直失敗、看板卡住。
+    """
     env = dict(os.environ, BOT_EXIT="0")
+    if _git_tree_clean():
+        fetch = _git("fetch", "origin", "master")
+        if fetch.returncode == 0:
+            rebase = _git("rebase", "origin/master")
+            if rebase.returncode != 0:
+                _git("rebase", "--abort")
+                log("發佈前 rebase 失敗,改以目前 HEAD 繼續產生儀表板資料")
     subprocess.run([sys.executable, str(SCRIPT_DIR / "publish.py")], check=False, env=env)
-    git = lambda *a: subprocess.run(["git", *a], cwd=SCRIPT_DIR, check=False,
-                                    capture_output=True, text=True)
-    git("add", "-A", "docs")
-    if git("diff", "--cached", "--quiet").returncode == 0:
+    _git("add", "-A", "docs")
+    if _git("diff", "--cached", "--quiet").returncode == 0:
         return
-    git("commit", "-m", "chore: update dashboard data")
-    if git("push").returncode != 0:
-        git("pull", "--rebase", "origin", "master")
-        git("push")
+    commit = _git("commit", "-m", "chore: update dashboard data")
+    if commit.returncode != 0:
+        log(f"發佈儀表板 commit 失敗: {(commit.stderr or commit.stdout or '').strip()}")
+        return
+    if _git("push").returncode == 0:
+        return
+    if not _rebase_keep_new_dashboard_data():
+        return
+    push = _git("push")
+    if push.returncode != 0:
+        log(f"發佈儀表板 push 仍失敗: {(push.stderr or push.stdout or '').strip()}")
 
 
 def run_once(client: Bitfinex, config: dict, dry_run: bool, verbose: bool) -> bool:

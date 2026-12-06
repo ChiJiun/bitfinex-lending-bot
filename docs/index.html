@@ -3,67 +3,446 @@
 <head>
 <meta charset="utf-8">
 <title>綠葉放貸儀表板 🍃</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1220">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
-  :root { --green: #16a34a; --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8; }
+  :root {
+    --green: #22c55e;
+    --green-dim: #166534;
+    --bg: #0b1220;
+    --bg-elev: #111827;
+    --card: #152033;
+    --card-border: #243247;
+    --text: #e8eef7;
+    --muted: #93a4bd;
+    --danger: #f87171;
+    --warn: #fbbf24;
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --radius: 14px;
+    --pad: 16px;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid #334155; flex-wrap: wrap; }
-  h1 { font-size: 20px; margin: 0; flex: 1; }
-  select, button, input { background: var(--card); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
-  button { cursor: pointer; }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .card { background: var(--card); border-radius: 12px; padding: 16px; }
-  .card .label { color: var(--muted); font-size: 13px; }
-  .card .value { font-size: 22px; font-weight: 600; margin-top: 6px; }
-  .card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: "SF Pro Text", "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background:
+      radial-gradient(1200px 500px at 10% -10%, rgba(34, 197, 94, 0.12), transparent 55%),
+      radial-gradient(900px 400px at 100% 0%, rgba(56, 189, 248, 0.08), transparent 50%),
+      var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  a { color: var(--green); }
+
+  /* ---- Header (mobile-first: stack, never collide) ---- */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    background: rgba(11, 18, 32, 0.88);
+    border-bottom: 1px solid var(--card-border);
+    padding: 12px var(--pad) 14px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .header-row {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    display: grid; place-items: center;
+    background: linear-gradient(145deg, #22c55e, #15803d);
+    box-shadow: 0 4px 14px rgba(34, 197, 94, 0.35);
+    font-size: 18px;
+    flex: 0 0 auto;
+  }
+  .brand-text { min-width: 0; }
+  h1 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .brand-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .header-controls {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+  .ccy-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ccy-wrap label {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  select, button, input {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  #ccy {
+    width: 100%;
+    font-weight: 600;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 16px) calc(50% - 2px),
+      calc(100% - 11px) calc(50% - 2px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 28px;
+  }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover { border-color: #3b516e; }
+  button:active { transform: translateY(1px); }
+  #refreshBtn {
+    align-self: flex-end;
+    flex: 0 0 auto;
+    padding-inline: 14px;
+  }
+
+  .status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(36, 50, 71, 0.85);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(21, 32, 51, 0.9);
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    font-weight: 500;
+  }
+  .status-pill .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+  }
+  .status-pill.bad .dot {
+    background: var(--danger);
+    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18);
+  }
+  .status-pill.idle .dot {
+    background: var(--muted);
+    box-shadow: none;
+  }
+
+  @media (min-width: 720px) {
+    header { padding: 14px 24px 16px; }
+    .header-row {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .header-controls {
+      width: auto;
+      flex: 0 0 auto;
+      align-items: flex-end;
+    }
+    .ccy-wrap { width: 160px; flex: 0 0 auto; }
+    h1 { font-size: 1.25rem; white-space: normal; }
+  }
+
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 18px var(--pad) 40px;
+  }
+  @media (min-width: 720px) {
+    main { padding: 24px 24px 48px; }
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @media (min-width: 720px) {
+    .cards { grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  }
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent 40%), var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 14px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .card .label {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .card .value {
+    font-size: clamp(1.05rem, 4.2vw, 1.35rem);
+    font-weight: 700;
+    margin-top: 8px;
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+  }
+  .card .sub {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 6px;
+    line-height: 1.4;
+  }
   .green { color: var(--green); }
-  section { margin-top: 28px; }
-  h2 { font-size: 16px; color: var(--muted); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; }
-  th, td { padding: 10px 14px; text-align: right; font-size: 14px; }
-  th { background: #263548; color: var(--muted); font-weight: 500; }
+
+  section { margin-top: 26px; }
+  h2 {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 0 0 12px;
+  }
+
+  .table-wrap {
+    border-radius: var(--radius);
+    border: 1px solid var(--card-border);
+    overflow: auto;
+    background: var(--card);
+    box-shadow: var(--shadow);
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 520px;
+  }
+  th, td {
+    padding: 11px 14px;
+    text-align: right;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    background: #1a2740;
+    color: var(--muted);
+    font-weight: 600;
+    position: sticky;
+    top: 0;
+  }
   th:first-child, td:first-child { text-align: left; }
-  tr + tr td { border-top: 1px solid #2c3d52; }
-  .empty { color: var(--muted); padding: 18px; text-align: center; }
-  #chartWrap { background: var(--card); border-radius: 12px; padding: 16px; height: 280px; }
-  #error { color: #f87171; margin: 12px 0; white-space: pre-wrap; }
-  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #14532d; color: #86efac; }
+  tr + tr td { border-top: 1px solid #22324a; }
+
+  .empty {
+    color: var(--muted);
+    padding: 20px;
+    text-align: center;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+  }
+
+  #chartWrap {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 14px;
+    height: 260px;
+    box-shadow: var(--shadow);
+  }
+  @media (min-width: 720px) { #chartWrap { height: 300px; padding: 16px; } }
+
+  #error {
+    color: var(--danger);
+    margin: 0 0 14px;
+    white-space: pre-wrap;
+    font-size: 13px;
+  }
+  #error:empty { display: none; }
+
+  .badge {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--green-dim);
+    color: #86efac;
+    font-weight: 600;
+    display: inline-block;
+  }
   .badge.idle { background: #334155; color: var(--muted); }
   .badge.dry { background: #78350f; color: #fcd34d; }
-  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 20px; }
+
+  footer {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    padding: 8px var(--pad) 28px;
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+  }
+
   /* 參數設定 */
-  .ccyBox { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  .ccyBox {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+  }
   .ccyBox h3 { margin: 0 0 12px; font-size: 15px; }
-  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 18px; }
-  .field { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .fields {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  @media (min-width: 720px) {
+    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
   .field label { flex: 1; color: var(--muted); }
   .field input[type=number] { width: 110px; text-align: right; }
   .field .apr { color: var(--green); font-size: 12px; width: 62px; text-align: right; }
-  .note { color: var(--muted); font-size: 12px; margin: 6px 0 14px; line-height: 1.7; }
-  #cfgJson { width: 100%; height: 200px; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
-             background: #0b1120; color: #a5b4c8; border: 1px solid #334155; border-radius: 10px; padding: 12px; }
+  .note {
+    color: var(--muted);
+    font-size: 12px;
+    margin: 0 0 14px;
+    line-height: 1.7;
+  }
+  #cfgJson {
+    width: 100%;
+    height: 200px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px;
+    background: #0b1120;
+    color: #a5b4c8;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 12px;
+  }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .actions a { text-decoration: none; }
-  .primary { background: var(--green); border: none; color: #fff; font-weight: 600; }
-  #cfgLock { background: var(--card); border-radius: 12px; padding: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  #cfgLock input { width: 200px; }
-  #cfgErr { color: #f87171; font-size: 13px; }
-  /* 執行紀錄 */
-  details.run { background: var(--card); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
-  details.run summary { padding: 12px 16px; cursor: pointer; display: flex; gap: 10px; align-items: center; font-size: 14px; list-style: none; }
+  .primary {
+    background: linear-gradient(180deg, #22c55e, #16a34a);
+    border: none;
+    color: #04140a;
+    font-weight: 700;
+  }
+  #cfgLock {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    box-shadow: var(--shadow);
+  }
+  #cfgLock input { width: min(200px, 100%); }
+  #cfgErr { color: var(--danger); font-size: 13px; }
+
+  details.run {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  details.run summary {
+    padding: 12px 14px;
+    cursor: pointer;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-size: 13px;
+    list-style: none;
+  }
   details.run summary::-webkit-details-marker { display: none; }
-  details.run pre { margin: 0; padding: 12px 16px; background: #0b1120; font-size: 12px; overflow-x: auto; white-space: pre-wrap; color: #a5b4c8; }
-  .runTime { flex: 1; }
+  details.run pre {
+    margin: 0;
+    padding: 12px 14px;
+    background: #0b1120;
+    font-size: 12px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    color: #a5b4c8;
+    border-top: 1px solid var(--card-border);
+  }
+  .runTime { flex: 1; min-width: 0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>🍃 綠葉放貸儀表板</h1>
-  <select id="ccy"></select>
-  <button onclick="refresh()">重新整理</button>
+  <div class="header-row">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">🍃</div>
+      <div class="brand-text">
+        <h1>綠葉放貸儀表板</h1>
+        <p class="brand-sub">Bitfinex Funding · 個人監控</p>
+      </div>
+    </div>
+    <div class="header-controls">
+      <div class="ccy-wrap">
+        <label for="ccy">幣別</label>
+        <select id="ccy" aria-label="選擇幣別"></select>
+      </div>
+      <button type="button" id="refreshBtn" onclick="refresh()">重新整理</button>
+    </div>
+  </div>
+  <div class="status-bar" id="statusBar">
+    <span class="status-pill idle" id="runStatus"><span class="dot"></span><span id="runStatusText">讀取中…</span></span>
+    <span>資料時間 <strong id="updated" style="color:var(--text);font-weight:600">–</strong></span>
+  </div>
 </header>
 <main>
   <div id="error"></div>
@@ -89,8 +468,8 @@
     <h2>參數設定</h2>
     <div id="cfgLock">
       <span>🔒 修改參數需要密碼</span>
-      <input id="cfgPw" type="password" placeholder="設定密碼">
-      <button class="primary" onclick="unlockSettings()">解鎖</button>
+      <input id="cfgPw" type="password" placeholder="設定密碼" autocomplete="current-password">
+      <button type="button" class="primary" onclick="unlockSettings()">解鎖</button>
       <span id="cfgErr"></span>
     </div>
     <div id="cfgPanel" hidden>
@@ -102,10 +481,10 @@
       <div id="cfgForm"></div>
       <textarea id="cfgJson" readonly spellcheck="false"></textarea>
       <div class="actions">
-        <button class="primary" onclick="copyCfg()">複製設定</button>
+        <button type="button" class="primary" onclick="copyCfg()">複製設定</button>
         <a href="https://github.com/xifeng008/bitfinex-lending-bot/edit/master/config.json"
-           target="_blank" rel="noopener"><button>在 GitHub 編輯 ↗</button></a>
-        <button onclick="renderSettings(true)">還原成目前設定</button>
+           target="_blank" rel="noopener"><button type="button">在 GitHub 編輯 ↗</button></a>
+        <button type="button" onclick="renderSettings(true)">還原成目前設定</button>
       </div>
     </div>
   </section>
@@ -114,15 +493,17 @@
     <div id="runs"></div>
   </section>
 </main>
-<footer>資料由 GitHub Actions 每輪執行後發佈 · 資料時間 <span id="updated">–</span></footer>
+<footer>資料由 GitHub Actions 每輪執行後發佈 · 資料時間 <span id="updatedFoot">–</span></footer>
 
 <script>
 let chart, payload;
 const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const ts = ms => ms ? new Date(ms).toLocaleString("zh-TW", { hour12: false }) : "–";
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+/** Bitfinex 內部代碼 UST → 畫面上顯示 USDT */
+const displayCcy = c => (c === "UST" ? "USDT" : c);
 
 async function refresh() {
   const err = document.getElementById("error");
@@ -140,33 +521,53 @@ async function refresh() {
 }
 
 function table(headers, rows) {
-  if (!rows.length) return '<div class="card empty">目前沒有資料</div>';
-  return `<table><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>` +
-    rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + "</table>";
+  if (!rows.length) return '<div class="empty">目前沒有資料</div>';
+  return `<div class="table-wrap"><table><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>` +
+    rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + "</table></div>";
+}
+
+function renderStatus() {
+  const pill = document.getElementById("runStatus");
+  const text = document.getElementById("runStatusText");
+  const runs = payload.runs || [];
+  if (!runs.length) {
+    pill.className = "status-pill idle";
+    text.textContent = "尚無執行紀錄";
+    return;
+  }
+  const latest = runs[0];
+  pill.className = "status-pill" + (latest.ok ? "" : " bad");
+  const label = latest.ok ? "最近執行成功" : "最近執行失敗";
+  text.textContent = label + " · " + ts(latest.ts_ms) + (latest.dry_run ? " · DRY RUN" : "");
 }
 
 function render() {
   const sel = document.getElementById("ccy");
   const currencies = Object.keys(payload.currencies || {});
-  if (sel.options.length !== currencies.length) {
-    const prev = sel.value;
-    sel.innerHTML = currencies.map(c => `<option>${c}</option>`).join("");
-    if (currencies.includes(prev)) sel.value = prev;
-    sel.onchange = render;
-  }
-  const d = payload.currencies[sel.value || currencies[0]];
+  const prev = sel.value;
+  // 每次重建選項,確保標籤(USDT)與清單跟 data.json 同步
+  sel.innerHTML = currencies.map(c =>
+    `<option value="${esc(c)}">${esc(displayCcy(c))}</option>`).join("");
+  if (currencies.includes(prev)) sel.value = prev;
+  else if (currencies.includes("UST")) sel.value = "UST";
+  else if (currencies[0]) sel.value = currencies[0];
+  sel.onchange = render;
+
+  const ccyKey = sel.value || currencies[0];
+  const d = payload.currencies[ccyKey];
+  const unit = displayCcy((d && d.currency) || ccyKey || "");
   const err = document.getElementById("error");
   if (d && d.error) err.textContent = "此幣別資料讀取失敗:" + d.error;
 
   if (d && !d.error) {
-    document.getElementById("balance").textContent = fmt(d.balance) + " " + d.currency;
-    document.getElementById("available").textContent = "閒置可掛出:" + fmt(d.available);
-    document.getElementById("lentTotal").textContent = fmt(d.lent.total);
+    document.getElementById("balance").textContent = fmt(d.balance) + " " + unit;
+    document.getElementById("available").textContent = "閒置可掛出:" + fmt(d.available) + " " + unit;
+    document.getElementById("lentTotal").textContent = fmt(d.lent.total) + " " + unit;
     document.getElementById("lentRate").textContent =
       d.lent.total ? `加權 ${fmt(d.lent.weighted_rate_pct, 4)}%/日 · 年化 ${fmt(d.lent.apr_pct, 1)}%` : "";
-    document.getElementById("today").textContent = "+" + fmt(d.earnings.today, 4);
-    document.getElementById("d7").textContent = "近 7 日:+" + fmt(d.earnings.d7, 2);
-    document.getElementById("d30").textContent = "+" + fmt(d.earnings.d30, 2);
+    document.getElementById("today").textContent = "+" + fmt(d.earnings.today, 4) + " " + unit;
+    document.getElementById("d7").textContent = "近 7 日:+" + fmt(d.earnings.d7, 2) + " " + unit;
+    document.getElementById("d30").textContent = "+" + fmt(d.earnings.d30, 2) + " " + unit;
     document.getElementById("estApr").textContent = "估算年化 " + fmt(d.earnings.est_apr_pct, 1) + "%";
 
     document.getElementById("lentTable").innerHTML = table(
@@ -187,13 +588,13 @@ function render() {
     if (chart) chart.destroy();
     chart = new Chart(document.getElementById("chart"), {
       type: "bar",
-      data: { labels, datasets: [{ data: values, backgroundColor: "#16a34a", borderRadius: 3 }] },
+      data: { labels, datasets: [{ data: values, backgroundColor: "#22c55e", borderRadius: 4 }] },
       options: {
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { ticks: { color: "#94a3b8", maxTicksLimit: 15 }, grid: { display: false } },
-          y: { ticks: { color: "#94a3b8" }, grid: { color: "#2c3d52" } },
+          x: { ticks: { color: "#93a4bd", maxTicksLimit: 10 }, grid: { display: false } },
+          y: { ticks: { color: "#93a4bd" }, grid: { color: "#22324a" } },
         },
       },
     });
@@ -207,10 +608,13 @@ function render() {
         ${r.dry_run ? '<span class="badge dry">DRY RUN</span>' : ""}
       </summary>
       <pre>${esc(r.log || "(無輸出)")}</pre>
-    </details>`).join("") || '<div class="card empty">尚無執行紀錄</div>';
+    </details>`).join("") || '<div class="empty">尚無執行紀錄</div>';
 
   if (sessionStorage.getItem("cfgUnlocked") === "1") revealSettings();
-  document.getElementById("updated").textContent = ts(payload.generated_ms);
+  const updated = ts(payload.generated_ms);
+  document.getElementById("updated").textContent = updated;
+  document.getElementById("updatedFoot").textContent = updated;
+  renderStatus();
 }
 
 /* ---------- 參數設定(需密碼) ----------
@@ -285,14 +689,14 @@ function fieldHtml(f, path, value) {
 function renderSettings(reset) {
   const cfg = payload && payload.config;
   const host = document.getElementById("cfgForm");
-  if (!cfg) { host.innerHTML = '<div class="card empty">這份資料還沒帶設定 — 等機器人下一輪跑完就會出現</div>'; return; }
+  if (!cfg) { host.innerHTML = '<div class="empty">這份資料還沒帶設定 — 等機器人下一輪跑完就會出現</div>'; return; }
   if (host.dataset.built && !reset) return;
   host.dataset.built = "1";
 
   let html = '<div class="ccyBox"><h3>全域</h3><div class="fields">' +
     GLOBAL_FIELDS.map(f => fieldHtml(f, f.key, cfg[f.key])).join("") + "</div></div>";
   for (const [ccy, c] of Object.entries(cfg.currencies || {}))
-    html += `<div class="ccyBox"><h3>${ccy}</h3><div class="fields">` +
+    html += `<div class="ccyBox"><h3>${esc(displayCcy(ccy))} <span style="color:var(--muted);font-weight:500;font-size:12px">(${esc(ccy)})</span></h3><div class="fields">` +
       CCY_FIELDS.map(f => fieldHtml(f, `currencies.${ccy}.${f.key}`, c[f.key])).join("") + "</div></div>";
   host.innerHTML = html;
   host.querySelectorAll("input").forEach(el => el.addEventListener("input", buildCfg));
