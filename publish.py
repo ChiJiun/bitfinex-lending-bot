@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""產生儀表板資料 docs/data.json,供 GitHub Pages 顯示。
+"""产生仪表板资料 docs/data.json,供 GitHub Pages 显示。
 
-內容:
-  - Bitfinex 帳戶狀態(與本機儀表板相同,重用 dashboard.summary)
-  - bot_run.log:這一輪機器人的輸出(由 workflow 產生)
-  - 既有 docs/data.json 裡的歷史執行紀錄(保留最近 MAX_RUNS 筆)
-  - config.json:讓儀表板的設定頁顯示機器人實際在跑的參數
-  - DASHBOARD_PASSWORD 的 PBKDF2 雜湊,供設定頁比對密碼
+内容:
+  - Bitfinex 帐户状态(与本机仪表板相同,重用 dashboard.summary)
+  - bot_run.log:这一轮机器人的输出(由 workflow 产生)
+  - 既有 docs/data.json 里的历史执行纪录(保留最近 MAX_RUNS 笔)
+  - config.json:让仪表板的设定页显示机器人实际在跑的参数
+  - DASHBOARD_PASSWORD 的 PBKDF2 杂凑,供设定页比对密码
 
-注意:這份檔案是**明文**的,任何人打開 GitHub Pages 都看得到餘額與收益。
-這是刻意的選擇(看板公開、只有設定區要密碼)。若要改回加密,見 README。
+注意:这份档案是**明文**的,任何人打开 GitHub Pages 都看得到余额与收益。
+这是刻意的选择(看板公开、只有设定区要密码)。若要改回加密,见 README。
 
-密碼雜湊用 PBKDF2-HMAC-SHA256(300k 次)+ 隨機 salt。雜湊是公開的,所以
-DASHBOARD_PASSWORD 必須夠長夠亂(預設產生 20 字元隨機字串),否則會被離線暴力破解。
-而且這道檢查只在瀏覽器端執行,擋不住懂 DevTools 的人 —— 真正的寫入權限
-一律來自 GitHub 登入,設定頁本身不會、也不能改動 repo。
+密码杂凑用 PBKDF2-HMAC-SHA256(300k 次)+ 随机 salt。杂凑是公开的,所以
+DASHBOARD_PASSWORD 必须够长够乱(默认产生 20 字符随机字符串),否则会被离线暴力破解。
+而且这道检查只在浏览器端执行,挡不住懂 DevTools 的人 —— 真正的写入权限
+一律来自 GitHub 登入,设定页本身不会、也不能改动 repo。
 
-環境變數:BFX_API_KEY / BFX_API_SECRET / DASHBOARD_PASSWORD / BOT_EXIT / DRY_RUN
+环境变数:BFX_API_KEY / BFX_API_SECRET / DASHBOARD_PASSWORD / BOT_EXIT / DRY_RUN
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ MAX_LOG_CHARS = 8000
 
 
 def password_digest(password: str) -> dict:
-    """給設定頁比對用的密碼雜湊(salt 每次發佈都換新的)。"""
+    """给设定页比对用的密码杂凑(salt 每次发布都换新的)。"""
     salt = os.urandom(16)
     kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=PBKDF2_ITERS)
     return {
@@ -57,8 +57,8 @@ def previous_runs() -> list[dict]:
         return []
     try:
         return json.loads(DATA_PATH.read_text(encoding="utf-8")).get("runs", [])
-    except Exception as exc:  # noqa: BLE001 — 檔案損毀就重新開始
-        print(f"讀不到既有執行紀錄,重新開始: {exc}")
+    except Exception as exc:  # noqa: BLE001 — 档案损毁就重新开始
+        print(f"读不到既有执行纪录,重新开始: {exc}")
         return []
 
 
@@ -71,7 +71,7 @@ def main() -> int:
     key = os.environ.get("BFX_API_KEY", "")
     secret = os.environ.get("BFX_API_SECRET", "")
     if not key or not secret:
-        print("錯誤: 缺少 BFX_API_KEY / BFX_API_SECRET")
+        print("错误: 缺少 BFX_API_KEY / BFX_API_SECRET")
         return 1
 
     runs = previous_runs()
@@ -104,14 +104,14 @@ def main() -> int:
     if password:
         payload["password"] = password_digest(password)
     else:
-        print("警告: 未設定 DASHBOARD_PASSWORD,設定頁將無法解鎖")
+        print("警告: 未设定 DASHBOARD_PASSWORD,设定页将无法解锁")
 
     DOCS.mkdir(exist_ok=True)
     DATA_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    if LEGACY_ENC.exists():  # 舊的加密檔已不再使用
+    if LEGACY_ENC.exists():  # 旧的加密档已不再使用
         LEGACY_ENC.unlink()
-        print(f"已移除舊的 {LEGACY_ENC.name}")
-    print(f"已寫入 {DATA_PATH}(幣別: {', '.join(currencies) or '無'},執行紀錄 {len(runs)} 筆)")
+        print(f"已移除旧的 {LEGACY_ENC.name}")
+    print(f"已写入 {DATA_PATH}(币别: {', '.join(currencies) or '无'},执行纪录 {len(runs)} 笔)")
     return 0
 
 

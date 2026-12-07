@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""用 Bitfinex 公開 K 線回測掛單策略,比較實現年化。
+"""用 Bitfinex 公开 K 线回测挂单策略,比较实现年化。
 
-資料:fUSD 2 天期與 7 天期 funding 市場的 15 分鐘 K 線(公開端點,不需金鑰),
-      第一次執行會下載並快取到 .cache/,之後直接讀快取。
+资料:fUSD 2 天期与 7 天期 funding 市场的 15 分钟 K 线(公开端点,不需金钥),
+      第一次执行会下载并缓存到 .cache/,之后直接读缓存。
 模型:
-  - 成交:某天期市場該 15 分鐘的最高成交價 ≥ 掛單利率就視為成交(我們的量相對市場極小)
-  - 借方持有時間:依 history/USD_funding_credits.csv 的實際分布抽樣(2 天期中位數 5 小時,
-    37% 撐滿 2 天);7 天期的單撐過 2 天後有一半機率持有到期
-  - 利息:放貸中每 15 分鐘按日利率計息;年化 = 總利息 ÷ 本金 ÷ 天數 × 365
-  - 機器人每 cadence 分鐘才行動一次(240 ≈ 舊版 GitHub 排程的實際頻率,15 ≈ 長跑模式)
+  - 成交:某天期市场该 15 分钟的最高成交价 ≥ 挂单利率就视为成交(我们的量相对市场极小)
+  - 借方持有时间:按内置经验分布抽样(2 天期中位数约数小时,部分会撑满 2 天);
+    7 天期的单撑过 2 天后有一半概率持有到期
+  - 利息:放贷中每 15 分钟按日利率计息;年化 = 总利息 ÷ 本金 ÷ 天数 × 365
+  - 机器人每 cadence 分钟才行动一次(240 ≈ 旧版 GitHub 排程的实际频率,15 ≈ 长跑模式)
 
 用法:
-    py backtest.py                 # 比較「舊策略」與「現行策略」在不同執行頻率下的年化
-    py backtest.py --grid          # 另外掃一組參數,看預設值在不在平坦的高原上
-    py backtest.py --capital 5000  # 換本金規模
+    py backtest.py                 # 比较「旧策略」与「现行策略」在不同执行频率下的年化
+    py backtest.py --grid          # 另外扫一组参数,看默认值在不在平坦的高原上
+    py backtest.py --capital 5000  # 换本金规模
 
-所有結果都是模型估計,絕對值偏樂觀(未計 API 失敗、排隊優先權),相對比較才有意義。
+所有结果都是模型估计,绝对值偏乐观(未计 API 失败、排队优先权),相对比较才有意义。
 """
 from __future__ import annotations
 
@@ -33,13 +33,13 @@ import requests
 import bot
 
 CACHE = bot.SCRIPT_DIR / ".cache"
-STEP = 900_000  # 15 分鐘
-PAGES = 7       # 每頁 10000 根 → 7 頁約 2 年
+STEP = 900_000  # 15 分钟
+PAGES = 7       # 每页 10000 根 → 7 页约 2 年
 HOLD_P2 = [0.1, 0.3, 0.6, 0.8, 1.0, 1.2, 1.3, 2.0, 3.2, 4.4, 5.2, 10, 31, 40, 48, 48, 48, 48, 48, 48]
 
 
 def candles(period: int) -> dict[int, list]:
-    """{mts: [mts, open, close, high, low, volume]} — 下載並快取。"""
+    """{mts: [mts, open, close, high, low, volume]} — 下载并缓存。"""
     CACHE.mkdir(exist_ok=True)
     path = CACHE / f"fUSD_15m_p{period}.json"
     if path.exists():
@@ -57,7 +57,7 @@ def candles(period: int) -> dict[int, list]:
             break
         rows += page
         end = min(x[0] for x in page) - 1
-        print(f"  p{period}: 已下載 {len(rows)} 根,至 {time.strftime('%Y-%m-%d', time.gmtime(end / 1000))}", flush=True)
+        print(f"  p{period}: 已下载 {len(rows)} 根,至 {time.strftime('%Y-%m-%d', time.gmtime(end / 1000))}", flush=True)
         if len(page) < 10000:
             break
         time.sleep(7)
@@ -66,7 +66,7 @@ def candles(period: int) -> dict[int, list]:
 
 
 class Band:
-    """某市場最近 N 小時的成交利率分布(以 K 線的低/收/高近似,成交量加權)。"""
+    """某市场最近 N 小时的成交利率分布(以 K 线的低/收/高近似,成交量加权)。"""
 
     def __init__(self, market: dict, hours: float):
         self.m, self.n, self.q, self._cache = market, int(hours * 4), deque(), {}
@@ -80,11 +80,11 @@ class Band:
         self._cache = {}
 
     def rates(self) -> list[float]:
-        """展開成「每筆一票」的利率清單,交給 bot.percentile 用。"""
+        """展开成「每笔一票」的利率清单,交给 bot.percentile 用。"""
         if "rates" not in self._cache:
             out = []
             for _, c in self.q:
-                w = max(1, min(20, int(c[5] / 50_000)))  # 量大的 K 線多幾票,但不讓單根主導
+                w = max(1, min(20, int(c[5] / 50_000)))  # 量大的 K 线多几票,但不让单根主导
                 out += [c[4] * 100] * w + [c[2] * 100] * (2 * w) + [c[3] * 100] * w
             out.sort()
             self._cache["rates"] = out
@@ -159,7 +159,7 @@ class Sim:
 
 # ---------------------------------------------------------------------------- 策略
 def strat_legacy(sim: Sim, ts: int) -> None:
-    """2026-09 以前的 bot.py:2 天期成交帶 25~90 分位線性階梯、30/240 分鐘過時重掛、續借頂端。"""
+    """2026-09 以前的 bot.py:2 天期成交带 25~90 分位线性阶梯、30/240 分钟过时重挂、续借顶端。"""
     cfg = sim.cfg
     for o in list(sim.offers):
         age = (ts - o["born"]) / 60_000
@@ -182,7 +182,7 @@ def strat_legacy(sim: Sim, ts: int) -> None:
 
 
 def strat_current(sim: Sim, ts: int) -> None:
-    """現行 bot.py:雙市場取優 + 依年齡遞減定價 + 零頭併單 + 尖峰鎖倉(≤7 天)。"""
+    """现行 bot.py:双市场取优 + 依年龄递减定价 + 零头并单 + 尖峰锁仓(≤7 天)。"""
     cfg = sim.cfg
     bands = {p: b.rates() for p, b in sim.band.items() if b.active()}
     if not bands:
@@ -211,8 +211,8 @@ def run(strategy, cfg: dict, capital: float, cadence: int, seeds: int = 3, start
 
 
 def show(name: str, r: dict) -> None:
-    print(f"{name:44s} 年化 {r['apr']:5.2f}%  放貸中 {r['util']:5.1f}%  等成交 {r['wait']:4.1f}%  "
-          f"成交 {r['fills']:5.0f} 筆  加權利率 {r['wavg']:.4f}%/日  7天期占 {r['p7']:3.0f}%", flush=True)
+    print(f"{name:44s} 年化 {r['apr']:5.2f}%  放贷中 {r['util']:5.1f}%  等成交 {r['wait']:4.1f}%  "
+          f"成交 {r['fills']:5.0f} 笔  加权利率 {r['wavg']:.4f}%/日  7天期占 {r['p7']:3.0f}%", flush=True)
 
 
 def main() -> int:
@@ -224,24 +224,24 @@ def main() -> int:
     args = ap.parse_args()
 
     global MARKET
-    print("載入 K 線(第一次會下載,約 1 分鐘)…")
+    print("载入 K 线(第一次会下载,约 1 分钟)…")
     MARKET = {p: candles(p) for p in (2, 7)}
     span = (time.strftime('%Y-%m-%d', time.gmtime(max(min(MARKET[2]), min(MARKET[7])) / 1000)),
             time.strftime('%Y-%m-%d', time.gmtime(max(MARKET[2]) / 1000)))
-    print(f"回測區間 {span[0]} → {span[1]},本金 {args.capital:.0f}\n")
+    print(f"回测区间 {span[0]} → {span[1]},本金 {args.capital:.0f}\n")
 
     cfg = bot.load_config()["currencies"]["USD"]
     for cadence in (240, 15):
-        show(f"舊策略(2 天期階梯)   每 {cadence} 分鐘行動", run(strat_legacy, cfg, args.capital, cadence))
-        show(f"現行策略(雙市場遞減) 每 {cadence} 分鐘行動", run(strat_current, cfg, args.capital, cadence))
+        show(f"旧策略(2 天期阶梯)   每 {cadence} 分钟行动", run(strat_legacy, cfg, args.capital, cadence))
+        show(f"现行策略(双市场递减) 每 {cadence} 分钟行动", run(strat_current, cfg, args.capital, cadence))
     if args.grid:
-        print("\n參數掃描(每 15 分鐘行動):")
+        print("\n参数扫描(每 15 分钟行动):")
         for sq, fq, dm in ((90, 40, 240), (95, 50, 360), (80, 30, 120), (75, 40, 240), (90, 40, 0)):
             c = dict(cfg, start_percentile=sq, floor_percentile=fq, decay_minutes=dm)
-            show(f"起始 {sq} → 最低 {fq},{dm} 分鐘", run(strat_current, c, args.capital, 15))
+            show(f"起始 {sq} → 最低 {fq},{dm} 分钟", run(strat_current, c, args.capital, 15))
         for markets in ([2], [7]):
-            show(f"只用 {markets[0]} 天期市場", run(strat_current, dict(cfg, markets=markets), args.capital, 15))
-        show("不鎖倉(spike_percentile 100)", run(strat_current, dict(cfg, spike_percentile=100), args.capital, 15))
+            show(f"只用 {markets[0]} 天期市场", run(strat_current, dict(cfg, markets=markets), args.capital, 15))
+        show("不锁仓(spike_percentile 100)", run(strat_current, dict(cfg, spike_percentile=100), args.capital, 15))
     return 0
 
 

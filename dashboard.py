@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""本機收益儀表板:即時顯示 Bitfinex 放貸成交狀況與利潤。
+"""本机收益仪表板:即时显示 Bitfinex 放贷成交状况与利润。
 
 用法:
-    py dashboard.py     # 啟動後自動開啟 http://localhost:8899
+    py dashboard.py     # 启动后自动开启 http://localhost:8899
 
-需要 .env(或環境變數)裡的 BFX_API_KEY / BFX_API_SECRET,讀取權限即可。
-資料直接從 Bitfinex API 取得,不經過任何第三方伺服器。
+需要 .env(或环境变数)里的 BFX_API_KEY / BFX_API_SECRET,读取权限即可。
+资料直接从 Bitfinex API 取得,不经过任何第三方服务器。
 """
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ import bot
 
 PORT = 8899
 
-# funding credit/loan 欄位索引 (https://docs.bitfinex.com/reference/rest-auth-funding-credits)
+# funding credit/loan 栏位索引 (https://docs.bitfinex.com/reference/rest-auth-funding-credits)
 C_AMOUNT, C_RATE, C_PERIOD, C_MTS_OPENING = 5, 11, 12, 13
-# ledger 欄位索引 (https://docs.bitfinex.com/reference/rest-auth-ledgers)
+# ledger 栏位索引 (https://docs.bitfinex.com/reference/rest-auth-ledgers)
 L_MTS, L_AMOUNT, L_DESCRIPTION = 3, 5, 8
 LEDGER_CATEGORY_FUNDING_PAYMENT = 28
 
@@ -52,7 +52,7 @@ def funding_payments(client: bot.Bitfinex, currency: str) -> list:
                           {"category": LEDGER_CATEGORY_FUNDING_PAYMENT, "limit": 2500})
     if ledgers:
         return ledgers
-    # 保險起見:類別篩選沒結果時,改抓全部再用描述過濾
+    # 保险起见:类别筛选没结果时,改抓全部再用描述过滤
     everything = client.auth(f"auth/r/ledgers/{currency}/hist", {"limit": 2500})
     return [l for l in everything
             if l[L_DESCRIPTION] and "funding payment" in l[L_DESCRIPTION].lower()]
@@ -175,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             self._json(500, {"error": str(exc)})
 
-    def log_message(self, *args) -> None:  # 安靜模式
+    def log_message(self, *args) -> None:  # 安静模式
         pass
 
 
@@ -183,7 +183,7 @@ INDEX_HTML = """<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>綠葉放貸儀表板 🍃</title>
+<title>绿叶放贷仪表板 🍃</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
@@ -217,14 +217,14 @@ INDEX_HTML = """<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <h1>🍃 綠葉放貸儀表板</h1>
+  <h1>🍃 绿叶放贷仪表板</h1>
   <select id="ccy"></select>
   <button onclick="load()">重新整理</button>
 </header>
 <main>
   <div class="cards">
-    <div class="card"><div class="label">Funding 錢包總額</div><div class="value" id="balance">–</div><div class="sub" id="available"></div></div>
-    <div class="card"><div class="label">放貸中(已成交)</div><div class="value green" id="lentTotal">–</div><div class="sub" id="lentRate"></div></div>
+    <div class="card"><div class="label">Funding 钱包总额</div><div class="value" id="balance">–</div><div class="sub" id="available"></div></div>
+    <div class="card"><div class="label">放贷中(已成交)</div><div class="value green" id="lentTotal">–</div><div class="sub" id="lentRate"></div></div>
     <div class="card"><div class="label">今日利息</div><div class="value green" id="today">–</div><div class="sub" id="d7"></div></div>
     <div class="card"><div class="label">近 30 日利息</div><div class="value green" id="d30">–</div><div class="sub" id="estApr"></div></div>
   </div>
@@ -234,22 +234,22 @@ INDEX_HTML = """<!DOCTYPE html>
     <div id="chartWrap"><canvas id="chart"></canvas></div>
   </section>
   <section>
-    <h2>放貸中部位</h2>
+    <h2>放贷中部位</h2>
     <div id="lentTable"></div>
   </section>
   <section>
-    <h2>掛單中(等待成交)</h2>
+    <h2>挂单中(等待成交)</h2>
     <div id="offerTable"></div>
   </section>
 </main>
-<footer>資料直接來自 Bitfinex API,每 60 秒自動更新 · 更新時間 <span id="updated">–</span></footer>
+<footer>资料直接来自 Bitfinex API,每 60 秒自动更新 · 更新时间 <span id="updated">–</span></footer>
 <script>
 let chart;
 const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const ts = ms => ms ? new Date(ms).toLocaleString("zh-TW", { hour12: false }) : "–";
 
 function table(headers, rows) {
-  if (!rows.length) return '<div class="card empty">目前沒有資料</div>';
+  if (!rows.length) return '<div class="card empty">目前没有资料</div>';
   return `<table><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>` +
     rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + "</table>";
 }
@@ -263,20 +263,20 @@ async function load() {
     const r = await fetch("/api/summary?ccy=" + encodeURIComponent(ccy));
     d = await r.json();
     if (!r.ok) throw new Error(d.error || r.status);
-  } catch (e) { err.textContent = "讀取失敗:" + e.message; return; }
+  } catch (e) { err.textContent = "读取失败:" + e.message; return; }
 
   document.getElementById("balance").textContent = fmt(d.balance) + " " + d.currency;
-  document.getElementById("available").textContent = "閒置可掛出:" + fmt(d.available);
+  document.getElementById("available").textContent = "闲置可挂出:" + fmt(d.available);
   document.getElementById("lentTotal").textContent = fmt(d.lent.total);
   document.getElementById("lentRate").textContent =
-    d.lent.total ? `加權 ${fmt(d.lent.weighted_rate_pct, 4)}%/日 · 年化 ${fmt(d.lent.apr_pct, 1)}%` : "";
+    d.lent.total ? `加权 ${fmt(d.lent.weighted_rate_pct, 4)}%/日 · 年化 ${fmt(d.lent.apr_pct, 1)}%` : "";
   document.getElementById("today").textContent = "+" + fmt(d.earnings.today, 4);
   document.getElementById("d7").textContent = "近 7 日:+" + fmt(d.earnings.d7, 2);
   document.getElementById("d30").textContent = "+" + fmt(d.earnings.d30, 2);
   document.getElementById("estApr").textContent = "估算年化 " + fmt(d.earnings.est_apr_pct, 1) + "%";
 
   document.getElementById("lentTable").innerHTML = table(
-    ["狀態", "金額", "日利率", "年化", "天數", "開始", "到期"],
+    ["状态", "金额", "日利率", "年化", "天数", "开始", "到期"],
     d.lent.items.map(p => [
       p.used ? '<span class="badge">生息中</span>' : '<span class="badge idle">已提供</span>',
       fmt(p.amount), fmt(p.rate_pct, 4) + "%", fmt(p.apr_pct, 1) + "%",
@@ -284,7 +284,7 @@ async function load() {
     ]));
 
   document.getElementById("offerTable").innerHTML = table(
-    ["掛單時間", "金額", "日利率", "年化", "天數"],
+    ["挂单时间", "金额", "日利率", "年化", "天数"],
     d.offers.map(o => [ts(o.created_ms), fmt(o.amount), fmt(o.rate_pct, 4) + "%",
                        fmt(o.apr_pct, 1) + "%", o.period]));
 
@@ -329,7 +329,7 @@ def main() -> int:
     key = os.environ.get("BFX_API_KEY", "")
     secret = os.environ.get("BFX_API_SECRET", "")
     if not key or not secret:
-        print("錯誤: 請在 .env 或環境變數設定 BFX_API_KEY / BFX_API_SECRET")
+        print("错误: 请在 .env 或环境变数设定 BFX_API_KEY / BFX_API_SECRET")
         return 1
 
     config = json.loads((bot.SCRIPT_DIR / "config.json").read_text(encoding="utf-8"))
@@ -338,7 +338,7 @@ def main() -> int:
 
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = f"http://localhost:{PORT}"
-    print(f"儀表板已啟動: {url} (Ctrl+C 結束)")
+    print(f"仪表板已启动: {url} (Ctrl+C 结束)")
     threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
         server.serve_forever()

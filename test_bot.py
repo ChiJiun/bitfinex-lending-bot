@@ -1,4 +1,4 @@
-"""bot.py 純函式的單元測試:定價、拆單、天期上限。執行:py -m pytest -q"""
+"""bot.py 纯函数的单元测试:定价、拆单、天期上限。执行:py -m pytest -q"""
 import bot
 
 CFG = {
@@ -14,7 +14,7 @@ def test_period_never_exceeds_one_week():
     assert bot.clamp_period(7) == 7
     assert bot.clamp_period(1) == 2
     assert bot.clamp_period("abc") == 2
-    cfg = dict(CFG, max_period_days=120)  # 設定檔亂設也壓回 7
+    cfg = dict(CFG, max_period_days=120)  # 设定档乱设也压回 7
     assert bot.pick_period(0.05, market=120, spike_rate_pct=0.03, cfg=cfg) == 7
     assert bot.pick_period(0.05, market=2, spike_rate_pct=0.03, cfg=cfg) == 7
 
@@ -23,7 +23,7 @@ def test_pick_period_spike_lock_only_when_rate_hits_threshold():
     assert bot.pick_period(0.02, market=2, spike_rate_pct=0.03, cfg=CFG) == 2
     assert bot.pick_period(0.03, market=2, spike_rate_pct=0.03, cfg=CFG) == 7
     assert bot.pick_period(0.02, market=7, spike_rate_pct=0.03, cfg=CFG) == 7
-    assert bot.pick_period(0.09, market=2, spike_rate_pct=0.0, cfg=CFG) == 2  # 無門檻就不鎖
+    assert bot.pick_period(0.09, market=2, spike_rate_pct=0.0, cfg=CFG) == 2  # 无门槛就不锁
     assert bot.pick_period(0.09, market=2, spike_rate_pct=0.03, cfg=dict(CFG, max_period_days=5)) == 5
 
 
@@ -42,13 +42,13 @@ def test_decay_from_start_to_floor():
     assert bot.decayed_percentile(90, 40, 240, 0) == 90
     assert bot.decayed_percentile(90, 40, 240, 120) == 65
     assert bot.decayed_percentile(90, 40, 240, 1000) == 40
-    assert bot.decayed_percentile(90, 40, 0, 1000) == 90  # 不遞減
+    assert bot.decayed_percentile(90, 40, 0, 1000) == 90  # 不递减
 
 
 def test_target_rate_respects_floor_and_rungs():
     rates = sorted(0.01 + i * 0.001 for i in range(100))  # 0.010 .. 0.109
     assert abs(bot.target_rate(rates, CFG, 0) - 0.10) < 1e-9        # 第 90 分位
-    assert abs(bot.target_rate(rates, CFG, 240) - 0.05) < 1e-9      # 衰減到第 40 分位
+    assert abs(bot.target_rate(rates, CFG, 240) - 0.05) < 1e-9      # 衰减到第 40 分位
     assert bot.target_rate([0.001], CFG, 0) == 0.01                 # 地板
     cfg = dict(CFG, rung_spread_percentile=5)
     assert bot.target_rate(rates, cfg, 0, rung=1) > bot.target_rate(rates, cfg, 0, rung=0)
@@ -60,7 +60,7 @@ def test_split_amount_never_exceeds_available_and_no_dust():
     assert bot.split_amount(437.6, CFG) == [218.8, 218.8]
     parts = bot.split_amount(623.0, CFG)
     assert len(parts) == 4 and all(p >= 150 for p in parts) and sum(parts) <= 623.0
-    parts = bot.split_amount(437.5999999, CFG)                      # 浮點尾差
+    parts = bot.split_amount(437.5999999, CFG)                      # 浮点尾差
     assert sum(parts) <= 437.5999999
     parts = bot.split_amount(25000, CFG)
     assert len(parts) == 5 and max(parts) <= 5000
@@ -76,7 +76,7 @@ def test_plan_picks_better_market_and_falls_back():
     plan = bot.plan_new_offers(623, {2: bands[2], 7: []}, spike_rate_pct=0.05, cfg=CFG)
     assert all(market == 2 and period == 2 for _, _, period, market in plan)
     plan = bot.plan_new_offers(623, {2: bands[2], 7: []}, spike_rate_pct=0.015, cfg=CFG)
-    assert all(period == 7 for _, _, period, _ in plan)              # 尖峰鎖倉(仍不超過一週)
+    assert all(period == 7 for _, _, period, _ in plan)              # 尖峰锁仓(仍不超过一周)
     assert bot.plan_new_offers(623, {2: [], 7: []}, 0, CFG) == []
     assert bot.plan_new_offers(100, bands, 0, CFG) == []
 

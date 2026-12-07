@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""把 Bitfinex 放貸的完整歷史匯出成 CSV,存進 history/ 供日後調整策略。
+"""把 Bitfinex 放贷的完整历史汇出成 CSV,存进 history/ 供日后调整策略。
 
-匯出四份:
-  funding_trades.csv    我們實際成交的每一筆放貸(利率、金額、天數)—— 調參最主要的依據
-  funding_offers.csv    掛單歷史,含被取消的單 —— 可看出「掛了什麼價 vs 成交了什麼價」
-  funding_credits.csv   放貸部位(已被借走的),含開始與最後付息時間
-  interest_payments.csv 每一筆入帳利息
+汇出四份:
+  funding_trades.csv    我们实际成交的每一笔放贷(利率、金额、天数)—— 调参最主要的依据
+  funding_offers.csv    挂单历史,含被取消的单 —— 可看出「挂了什么价 vs 成交了什么价」
+  funding_credits.csv   放贷部位(已被借走的),含开始与最后付息时间
+  interest_payments.csv 每一笔入帐利息
 
-可重複執行:會讀取既有 CSV、以 ID 去重後合併,所以之後定期跑就能持續累積,
-不會因為 API 只回傳最近 N 筆而遺失更早的紀錄。
+可重复执行:会读取既有 CSV、以 ID 去重后合并,所以之后定期跑就能持续累积,
+不会因为 API 只回传最近 N 笔而遗失更早的纪录。
 
 用法:
-    py export_history.py            # 匯出 config.json 裡所有幣別(含未啟用的)
-    py export_history.py USD UST    # 只匯出指定幣別
+    py export_history.py            # 汇出 config.json 里所有币别(含未启用的)
+    py export_history.py USD UST    # 只汇出指定币别
 """
 from __future__ import annotations
 
@@ -26,14 +26,14 @@ from pathlib import Path
 import bot
 
 HISTORY_DIR = bot.SCRIPT_DIR / "history"
-PAGE_LIMIT = 500          # 每頁筆數(Bitfinex 對多數 hist 端點的上限)
+PAGE_LIMIT = 500          # 每页笔数(Bitfinex 对多数 hist 端点的上限)
 LEDGER_LIMIT = 2500
-MAX_PAGES = 200           # 保險:避免 API 行為異常時無限迴圈
+MAX_PAGES = 200           # 保险:避免 API 行为异常时无限回圈
 
 
 def paginate(client: bot.Bitfinex, path: str, mts_index: int,
              limit: int = PAGE_LIMIT, extra: dict | None = None) -> list[list]:
-    """往回翻頁抓完整歷史(以最舊一筆的時間當作下一頁的 end)。"""
+    """往回翻页抓完整历史(以最旧一笔的时间当作下一页的 end)。"""
     rows: list[list] = []
     seen: set = set()
     end = None
@@ -51,13 +51,13 @@ def paginate(client: bot.Bitfinex, path: str, mts_index: int,
         oldest = min(r[mts_index] for r in page)
         if len(page) < limit or (end is not None and oldest >= end):
             break
-        end = oldest - 1          # 下一頁從更早的地方開始
-        time.sleep(0.3)           # 避開 rate limit
+        end = oldest - 1          # 下一页从更早的地方开始
+        time.sleep(0.3)           # 避开 rate limit
     return rows
 
 
 def merge_csv(path: Path, header: list[str], rows: list[dict]) -> int:
-    """與既有檔案以第一欄(id)去重合併,依時間排序後寫回。回傳總筆數。"""
+    """与既有档案以第一栏(id)去重合并,依时间排序后写回。回传总笔数。"""
     combined: dict[str, dict] = {}
     if path.exists():
         with io.open(path, encoding="utf-8", newline="") as f:
@@ -81,7 +81,7 @@ def export_currency(client: bot.Bitfinex, currency: str) -> dict:
     symbol = f"f{currency}"
     stats: dict[str, int] = {}
 
-    # 1. 我們實際成交的放貸
+    # 1. 我们实际成交的放贷
     # [ID, CURRENCY, MTS_CREATE, OFFER_ID, AMOUNT, RATE, PERIOD, MAKER]
     trades = paginate(client, f"auth/r/funding/trades/{symbol}/hist", 2)
     stats["trades"] = merge_csv(
@@ -95,7 +95,7 @@ def export_currency(client: bot.Bitfinex, currency: str) -> dict:
             "period_days": t[6], "offer_id": t[3],
         } for t in trades])
 
-    # 2. 掛單歷史(含已取消) — 看得出掛了什麼價、成交率如何
+    # 2. 挂单历史(含已取消) — 看得出挂了什么价、成交率如何
     # [ID, SYMBOL, MTS_CREATED, MTS_UPDATED, AMOUNT, AMOUNT_ORIG, TYPE, ..., STATUS(10), ..., RATE(14), PERIOD(15)]
     offers = paginate(client, f"auth/r/funding/offers/{symbol}/hist", 2)
     stats["offers"] = merge_csv(
@@ -110,7 +110,7 @@ def export_currency(client: bot.Bitfinex, currency: str) -> dict:
             "period_days": o[15], "type": o[6], "status": o[10],
         } for o in offers])
 
-    # 3. 放貸部位(已被借走的 credit)
+    # 3. 放贷部位(已被借走的 credit)
     # [ID, SYMBOL, SIDE, MTS_CREATE, MTS_UPDATE, AMOUNT(5), ..., RATE(11), PERIOD(12), MTS_OPENING(13), MTS_LAST_PAYOUT(14)]
     credits = paginate(client, f"auth/r/funding/credits/{symbol}/hist", 3)
     stats["credits"] = merge_csv(
@@ -126,7 +126,7 @@ def export_currency(client: bot.Bitfinex, currency: str) -> dict:
             "status": c[7], "position_pair": c[21] if len(c) > 21 else "",
         } for c in credits])
 
-    # 4. 入帳利息(ledger category 28 = funding payment)
+    # 4. 入帐利息(ledger category 28 = funding payment)
     # [ID, CURRENCY, _, MTS(3), _, AMOUNT(5), BALANCE(6), _, DESCRIPTION(8)]
     ledger = paginate(client, f"auth/r/ledgers/{currency}/hist", 3,
                       limit=LEDGER_LIMIT, extra={"category": 28})
@@ -142,7 +142,7 @@ def export_currency(client: bot.Bitfinex, currency: str) -> dict:
 
 
 def summarise(currency: str) -> dict:
-    """從匯出的 CSV 算一份摘要,方便日後快速看出策略表現。"""
+    """从汇出的 CSV 算一份摘要,方便日后快速看出策略表现。"""
     out: dict = {"currency": currency}
     trades_path = HISTORY_DIR / f"{currency}_funding_trades.csv"
     if trades_path.exists():
@@ -189,7 +189,7 @@ def main() -> int:
     import os
     key, secret = os.environ.get("BFX_API_KEY", ""), os.environ.get("BFX_API_SECRET", "")
     if not key or not secret:
-        print("錯誤: 請設定 BFX_API_KEY / BFX_API_SECRET")
+        print("错误: 请设定 BFX_API_KEY / BFX_API_SECRET")
         return 1
 
     config = json.loads((bot.SCRIPT_DIR / "config.json").read_text(encoding="utf-8"))
@@ -199,28 +199,28 @@ def main() -> int:
 
     summaries = []
     for ccy in currencies:
-        print(f"\n=== 匯出 {ccy} ===")
+        print(f"\n=== 汇出 {ccy} ===")
         try:
             stats = export_currency(client, ccy)
-        except Exception as exc:  # noqa: BLE001 — 單一幣別失敗不該中斷其他幣別
-            print(f"  失敗: {exc}")
+        except Exception as exc:  # noqa: BLE001 — 单一币别失败不该中断其他币别
+            print(f"  失败: {exc}")
             continue
         for name, count in stats.items():
-            print(f"  {name:10s} 累計 {count} 筆")
+            print(f"  {name:10s} 累计 {count} 笔")
         summaries.append(summarise(ccy))
 
     summary_path = HISTORY_DIR / "summary.json"
     summary_path.write_text(json.dumps(
         {"exported_utc": iso(time.time() * 1000), "currencies": summaries},
         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"\n摘要已寫入 {summary_path}")
+    print(f"\n摘要已写入 {summary_path}")
     for s in summaries:
         if "fills" in s:
             f = s["fills"]
-            print(f"  {s['currency']}: {f['count']} 筆成交, 加權年化 {f['weighted_apr_pct']}%"
-                  f" (區間 {f['min_apr_pct']}~{f['max_apr_pct']}%), {f['first']} ~ {f['last']}")
+            print(f"  {s['currency']}: {f['count']} 笔成交, 加权年化 {f['weighted_apr_pct']}%"
+                  f" (区间 {f['min_apr_pct']}~{f['max_apr_pct']}%), {f['first']} ~ {f['last']}")
         if "interest" in s:
-            print(f"  {s['currency']}: 累計利息 {s['interest']['total']}")
+            print(f"  {s['currency']}: 累计利息 {s['interest']['total']}")
     return 0
 
 

@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .cache/
 .pytest_cache/
+
+# 本机导出的账务，不要提交到公开仓库
+history/
