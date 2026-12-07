@@ -212,7 +212,7 @@ def run_currency(client: Bitfinex, currency: str, cfg: dict, dry_run: bool,
 
     # 1. 既有挂单:依年龄递减目标价,偏高就撤单重挂(新单继承年龄)
     #    成交 API 失败时不做向下重挂,避免把挂单砸到订单簿最低价。
-    tol = float(cfg.get("reprice_tolerance_pct", 2.0)) / 100
+    tol = float(cfg.get("reprice_tolerance_pct", 0.5)) / 100
     repriced: set[int] = set()
     for offer in (offers if bands_mode == "fresh" else []):
         oid = int(offer[O_ID])

@@ -15,8 +15,9 @@ from lending.pricing import (
 
 CFG = {
     "min_offer_size": 150, "max_offer_size": 5000, "num_ladder_steps": 4,
-    "min_daily_rate_pct": 0.01, "start_percentile": 90, "floor_percentile": 40,
-    "decay_minutes": 240, "max_period_days": 7, "reprice_tolerance_pct": 2,
+    "min_daily_rate_pct": 0.01, "start_percentile": 70, "floor_percentile": 40,
+    "decay_minutes": 90, "max_period_days": 7, "reprice_tolerance_pct": 0.5,
+    "rung_spread_percentile": 8, "fast_fill_share": 0.5,
 }
 
 
@@ -59,11 +60,19 @@ def test_decay_from_start_to_floor():
 
 def test_target_rate_respects_floor_and_rungs():
     rates = sorted(0.01 + i * 0.001 for i in range(100))  # 0.010 .. 0.109
-    assert abs(target_rate(rates, CFG, 0) - 0.10) < 1e-9        # 第 90 分位
-    assert abs(target_rate(rates, CFG, 240) - 0.05) < 1e-9      # 衰减到第 40 分位
+    assert abs(target_rate(rates, CFG, 0) - 0.08) < 1e-9        # 第 70 分位
+    assert abs(target_rate(rates, CFG, 90) - 0.05) < 1e-9       # 衰减到第 40 分位
     assert target_rate([0.001], CFG, 0) == 0.01                 # 地板
-    cfg = dict(CFG, rung_spread_percentile=5)
-    assert target_rate(rates, cfg, 0, rung=1) > target_rate(rates, cfg, 0, rung=0)
+    # 向下阶梯:后续 rung 分位更低、利率更低,更好成交
+    assert target_rate(rates, CFG, 0, rung=1) < target_rate(rates, CFG, 0, rung=0)
+    assert abs(target_rate(rates, CFG, 0, rung=1) - 0.072) < 1e-9  # 62 分位
+    assert abs(target_rate(rates, CFG, 0, rung=2) - 0.064) < 1e-9  # 54 分位
+    assert abs(target_rate(rates, CFG, 0, rung=3) - 0.056) < 1e-9  # 46 分位
+    # 夹在 floor_percentile,不会低于地板分位
+    assert abs(target_rate(rates, CFG, 0, rung=10) - 0.05) < 1e-9  # 夹到 40
+    # 负的 spread 当作 0(不拉开)
+    cfg0 = dict(CFG, rung_spread_percentile=-5)
+    assert target_rate(rates, cfg0, 0, rung=3) == target_rate(rates, cfg0, 0, rung=0)
 
 
 def test_split_amount_never_exceeds_available_and_no_dust():
@@ -82,15 +91,40 @@ def test_split_amount_never_exceeds_available_and_no_dust():
 
 def test_plan_picks_better_market_and_falls_back():
     bands = {2: [0.01, 0.012, 0.014, 0.016, 0.018], 7: [0.02, 0.022, 0.024, 0.026, 0.028]}
-    plan = plan_new_offers(623, bands, spike_rate_pct=0.05, cfg=CFG)
+    # share=0: 旧行为,每笔都挑目标价最高的市场(7 天)
+    cfg = dict(CFG, fast_fill_share=0, rung_spread_percentile=0)
+    plan = plan_new_offers(623, bands, spike_rate_pct=0.05, cfg=cfg)
     assert len(plan) == 4 and all(market == 7 and period == 7 for _, _, period, market in plan)
-    assert all(rate >= 0.028 - 1e-9 for _, rate, _, _ in plan)
-    plan = plan_new_offers(623, {2: bands[2], 7: []}, spike_rate_pct=0.05, cfg=CFG)
+    assert all(rate >= 0.026 - 1e-9 for _, rate, _, _ in plan)  # 第 70 分位
+    plan = plan_new_offers(623, {2: bands[2], 7: []}, spike_rate_pct=0.05, cfg=cfg)
     assert all(market == 2 and period == 2 for _, _, period, market in plan)
-    plan = plan_new_offers(623, {2: bands[2], 7: []}, spike_rate_pct=0.015, cfg=CFG)
+    plan = plan_new_offers(623, {2: bands[2], 7: []}, spike_rate_pct=0.015, cfg=cfg)
     assert all(period == 7 for _, _, period, _ in plan)              # 尖峰锁仓(仍不超过一周)
-    assert plan_new_offers(623, {2: [], 7: []}, 0, CFG) == []
-    assert plan_new_offers(100, bands, 0, CFG) == []
+    assert plan_new_offers(623, {2: [], 7: []}, 0, cfg) == []
+    assert plan_new_offers(100, bands, 0, cfg) == []
+
+
+def test_plan_splits_fast_fill_share_across_markets():
+    bands = {2: [0.01, 0.012, 0.014, 0.016, 0.018], 7: [0.02, 0.022, 0.024, 0.026, 0.028]}
+    # 默认 share=0.5:前一半金额走 2 天,其余走更高利率的 7 天
+    plan = plan_new_offers(623, bands, spike_rate_pct=0.05, cfg=CFG)
+    assert len(plan) == 4
+    markets = [m for _, _, _, m in plan]
+    assert markets[:2] == [2, 2] and markets[2:] == [7, 7]
+    assert all(period == 2 for _, _, period, market in plan if market == 2)
+    assert all(period == 7 for _, _, period, market in plan if market == 7)
+    # 2 天期用自己的成交带定价,利率应低于同 rung 的 7 天期
+    assert plan[0][1] < plan[2][1]
+
+    # share=1:全部走短天期
+    plan = plan_new_offers(623, bands, 0.05, dict(CFG, fast_fill_share=1))
+    assert all(market == 2 for _, _, _, market in plan)
+
+    # 只有一个市场有成交时,不受 share 影响
+    plan = plan_new_offers(623, {2: [], 7: bands[7]}, 0.05, CFG)
+    assert all(market == 7 for _, _, _, market in plan)
+    plan = plan_new_offers(623, {2: bands[2], 7: []}, 0.05, CFG)
+    assert all(market == 2 for _, _, _, market in plan)
 
 
 def test_choose_pricing_bands_never_falls_back_to_empty_book_path():

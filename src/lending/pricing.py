@@ -49,11 +49,17 @@ def decayed_percentile(start_q: float, floor_q: float, decay_minutes: float, age
 
 
 def target_rate(rates: list[float], cfg: dict, age_minutes: float, rung: int = 0) -> float:
-    """某市场(已排序成交利率)上,年龄 age_minutes、第 rung 层挂单的目标日利率%。"""
-    q = decayed_percentile(float(cfg.get("start_percentile", 90)),
-                           float(cfg.get("floor_percentile", 40)),
-                           float(cfg.get("decay_minutes", 240)), age_minutes)
-    q = min(99.0, q + rung * float(cfg.get("rung_spread_percentile", 0)))
+    """某市场(已排序成交利率)上,年龄 age_minutes、第 rung 层挂单的目标日利率%。
+
+    rung_spread_percentile 为非负「向下」分位间距:后续阶梯比起始分位更低、更好成交,
+    并夹在 [floor_percentile, 99]。例如 start=70、spread=8、floor=40 → 约 70/62/54/46。
+    """
+    floor_q = float(cfg.get("floor_percentile", 40))
+    q = decayed_percentile(float(cfg.get("start_percentile", 70)),
+                           floor_q,
+                           float(cfg.get("decay_minutes", 90)), age_minutes)
+    spread = max(0.0, float(cfg.get("rung_spread_percentile", 0)))
+    q = max(floor_q, min(99.0, q - rung * spread))
     return max(percentile(rates, q), float(cfg.get("min_daily_rate_pct", 0.0)))
 
 
@@ -90,21 +96,39 @@ def plan_new_offers(available: float, bands: dict[int, list[float]], spike_rate_
                     cfg: dict) -> list[tuple[float, float, int, int]]:
     """新资金的挂单计划:[(金额, 日利率%, 天期, 定价市场), ...]。
 
-    每一笔都在有成交纪录的市场中挑「目前目标价最高」的那个。7 天期市场通常比 2 天期
-    高 15~70%,但不是每个时刻都有成交;没有的时候自然退回 2 天期。
+    多个市场都有成交时,按 fast_fill_share(默认 0.5)把约一半新资金挂到较短天期市场
+    (通常 2 天,成交更快),其余挂到目标价较高的市场(通常 7 天)。前几笔累计金额达到
+    share 之前走短天期,之后走高利率市场。share=0 时退回旧行为(每笔都挑目标价最高的
+    市场);share=1 时全部走短天期。只有一个市场有成交时,行为与旧版相同。
     """
-    plan = []
-    for rung, amount in enumerate(split_amount(available, cfg)):
-        best = None
-        for market, rates in bands.items():
-            if not rates:
-                continue
-            rate = target_rate(rates, cfg, 0.0, rung)
-            if best is None or rate > best[0]:
-                best = (rate, market)
-        if best is None:
-            break
-        rate, market = best
+    amounts = split_amount(available, cfg)
+    active = {market: rates for market, rates in bands.items() if rates}
+    if not amounts or not active:
+        return []
+
+    share = max(0.0, min(1.0, float(cfg.get("fast_fill_share", 0.5))))
+    short_market = MIN_PERIOD_DAYS if MIN_PERIOD_DAYS in active else min(active)
+
+    def highest_market(rung: int) -> int:
+        return max(active, key=lambda m: target_rate(active[m], cfg, 0.0, rung))
+
+    total = sum(amounts)
+    fast_budget = total * share
+    fast_allocated = 0.0
+    plan: list[tuple[float, float, int, int]] = []
+
+    for rung, amount in enumerate(amounts):
+        if len(active) == 1 or share <= 0:
+            market = highest_market(rung)
+        elif share >= 1:
+            market = short_market
+        elif fast_allocated < fast_budget:
+            market = short_market
+            fast_allocated += amount
+        else:
+            market = highest_market(rung)
+
+        rate = target_rate(active[market], cfg, 0.0, rung)
         plan.append((amount, rate, pick_period(rate, market, spike_rate_pct, cfg), market))
     return plan
 

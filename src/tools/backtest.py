@@ -203,7 +203,7 @@ def strat_current(sim: Sim, ts: int) -> None:
     if not bands:
         return
     spike = percentile(sim.spike_band.rates(), cfg.get("spike_percentile", 90)) if sim.spike_band.active() else 0.0
-    tol = cfg.get("reprice_tolerance_pct", 2) / 100
+    tol = cfg.get("reprice_tolerance_pct", 0.5) / 100
     for o in list(sim.offers):
         rates = bands.get(o["market"]) or next(iter(bands.values()))
         if not rates:
