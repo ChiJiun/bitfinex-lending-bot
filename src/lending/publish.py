@@ -30,7 +30,6 @@ import time
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-from lending import bfx
 from lending.bfx import Bitfinex, SCRIPT_DIR, load_dotenv
 from lending.dashboard import summary
 

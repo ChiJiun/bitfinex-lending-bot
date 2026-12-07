@@ -22,8 +22,6 @@ MAX_PERIOD_DAYS = 7          # 流动性红线:任何挂单天期都不得超过
 MIN_PERIOD_DAYS = 2          # Bitfinex 最短放贷天期
 TRADES_LIMIT = 10000         # 公开成交端点单次最多回传笔数
 
-# funding ticker 栏位索引 (https://docs.bitfinex.com/reference/rest-public-ticker)
-T_FRR, T_BID, T_ASK = 0, 1, 4
 # 公开 funding 成交栏位索引 (https://docs.bitfinex.com/reference/rest-public-trades)
 PT_MTS, PT_AMOUNT, PT_RATE, PT_PERIOD = 1, 2, 3, 4
 # funding offer 栏位索引 (https://docs.bitfinex.com/reference/rest-auth-funding-offers)

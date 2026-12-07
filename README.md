@@ -37,6 +37,8 @@
 
 改公开看板请编辑 `src/web/`。发布脚本会把静态文件复制到 `docs/`，**不会**用源码覆盖较新的 `docs/data.json`。
 
+`docs/index.html`、`docs/css/`、`docs/js/` 与 `src/web/` 内容相同，但**不是可删的多余副本**：GitHub Pages 目前从分支的 `/docs` 目录发布；OAuth 令牌没有 `workflow` 权限，无法改成 Actions 部署后再把这些输出文件从版本库拿掉。在能改 Pages 部署方式之前，必须保留它们，否则公开看板会 404。
+
 
 ---
 
