@@ -14,42 +14,38 @@
 
 ## 代码结构
 
-应用代码都在 `src/` 里，按职责分成四个子目录：生产包、测试、工具、前端源。根目录只放说明、配置、依赖声明、GitHub Actions 工作流，以及 GitHub Pages 的**发布输出** `docs/`（它不是源码，不能和 `src/` 里的应用代码同等看待；目录必须叫 `docs/`，因为分支部署只允许 `/` 或 `/docs`）。
+应用代码都在 `src/` 里，按职责分成四个子目录：生产包、测试、工具、前端源。根目录只放说明、配置、依赖声明和 GitHub Actions 工作流。公开看板由 Actions 构建并部署到 GitHub Pages，**构建产物不进仓库**。
 
 本机推荐在仓库根目录设置 `PYTHONPATH=src`（或先 `pip install -e .`），再用 `python -m` 启动：
 
 ```
 PYTHONPATH=src python -m lending.bot         # 放贷机器人
-PYTHONPATH=src python -m lending.publish     # 把账户数据与前端写进 docs/
+PYTHONPATH=src python -m lending.publish     # 把账户数据与前端写进本地 dashboard/
 PYTHONPATH=src python -m lending.dashboard   # 本机只读看板（http://localhost:8899）
 ```
 
-GitHub Actions 同样用 `PYTHONPATH=src python -m lending.bot` / `python -m lending.publish` 启动。
+GitHub Actions 同样用 `PYTHONPATH=src python -m lending.bot` / `python -m lending.publish` 启动，再用 `upload-pages-artifact` + `deploy-pages` 发布。
 
 ```
 .
 ├── README.md                            # 项目说明
 ├── config.json                          # 放贷参数
 ├── requirements.txt / pyproject.toml / pytest.ini
-├── .github/workflows/lending-bot.yml    # Actions 长跑与看板发布
+├── .github/workflows/lending-bot.yml    # Actions 长跑 + Pages 发布
 ├── src/                                 # 唯一的应用源码树
 │   ├── lending/                         # 生产代码包（用 python -m lending.* 启动）
 │   │   ├── bfx.py                       # REST 客户端、字段常量、日志、.env
 │   │   ├── pricing.py                   # 定价纯函数（无网络 I/O）
 │   │   ├── bot.py                       # 挂单编排与长跑循环
 │   │   ├── dashboard.py + dashboard.html# 本机只读看板（localhost:8899）
-│   │   └── publish.py                   # 写 docs/data.json，并把 src/web 同步到 docs/
+│   │   └── publish.py                   # 写本地 dashboard/（gitignore），供 Actions 上传
 │   ├── tests/                           # 单元测试
 │   ├── tools/                           # backtest / export_history
 │   └── web/                             # 公开看板前端源（index.html、css/、js/）
-└── docs/                                # GitHub Pages 发布输出（必须叫 docs/，不是说明文档，见 docs/README.md）
-    ├── index.html / css/ / js/          # 由 publish 从 src/web 复制
-    └── data.json                        # 机器人写入的账户数据
+└── dashboard/                           # 本地/CI 构建输出（已 gitignore，不提交）
 ```
 
-改公开看板请编辑 `src/web/`。发布脚本会把静态文件复制到 `docs/`，**不会**用源码覆盖较新的 `docs/data.json`。
-
-`docs/` 必须保持这个名字：GitHub Pages 从分支部署时，源目录只允许仓库根 `/` 或 `/docs`。本仓库是 `master` + `/docs`，公开看板在 <https://xifeng008.github.io/bitfinex-lending-bot/>。`docs/index.html`、`docs/css/`、`docs/js/` 与 `src/web/` 内容相同，但**不是可删的多余副本**；改名或拿掉会导致公开看板 404。
+改公开看板请编辑 `src/web/`。`python -m lending.publish` 会把静态文件复制到本地 `dashboard/`，并写入 `dashboard/data.json`（不会用源码覆盖已有的 data.json）。公开地址仍是 <https://xifeng008.github.io/bitfinex-lending-bot/>，由 GitHub Actions 部署，不再使用仓库里的 `/docs` 目录。
 
 
 ---
@@ -211,7 +207,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 暂停时机器人每轮只做两件事：**收回所有未成交的挂单**，然后停手不挂新单。
 看板照常更新，运行记录会显示「挂单已暂停」。
 
-长跑作业会按 `publish_every_minutes`（本仓库为 2 分钟）重读工作目录里的 `config.json`；发布看板时若工作树干净，会先 rebase 到 `origin/master`，因此你在 GitHub 上提交的配置，通常在下一轮发布之后生效。注意：正在跑的作业用的是启动时检出的 Python 代码（根目录入口 + `src/lending/`），**改 Python 代码需要重新派发作业**才会生效。
+长跑作业会按 `publish_every_minutes`（本仓库为 2 分钟）重读工作目录里的 `config.json`；发布前会尝试 `git fetch` 并只更新远程的 `config.json`，因此你在 GitHub 上提交的配置，通常在下一轮之后生效。公开站在每个 Actions 作业结束时由 Pages 部署更新。注意：正在跑的作业用的是启动时检出的 Python 代码（`src/lending/`），**改 Python 代码需要重新派发作业**才会生效。
 
 **已经成交的放贷无法提前收回**，但天期上限 7 天，暂停后最慢一周资金全部回到钱包。可在看板「明细 → 放贷中」里看到期时间。
 
@@ -283,9 +279,9 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 
 网址：<https://xifeng008.github.io/bitfinex-lending-bot/>
 
-机器人大约每 2 分钟把「账户状态 + 配置 + 运行日志」写入 `docs/data.json`，并把 `src/web` 的前端源同步到 `docs/`（Pages 只读该输出目录）。页面本身大约每 60 秒自动刷新一次（请硬刷新一次以加载最新前端；GitHub Pages 对 `index.html` 仍有约 10 分钟缓存）。
+每个 Actions 作业结束时，会把「账户状态 + 配置 + 运行日志」写入本地 `dashboard/data.json`，同步 `src/web` 前端，再通过 GitHub Pages（Actions 部署）发布。长跑过程中也会按 `publish_every_minutes` 刷新本地构建并重读 `config.json`；线上看板在作业成功部署后更新。页面本身大约每 60 秒自动刷新一次（请硬刷新一次以加载最新前端；GitHub Pages 对 `index.html` 仍有约 10 分钟缓存）。
 
-> **这份数据是公开的。** 仓库和 GitHub Pages 都公开，任何人打开网址都能看到钱包余额、每日利息、放贷部位与运行日志，而且可能被搜索引擎索引。这是刻意的选择（看板公开，只有设置区要密码）。已经推上公开仓库的明文数据会留在 git 历史里。
+> **这份数据是公开的。** 仓库和 GitHub Pages 都公开，任何人打开网址都能看到钱包余额、每日利息、放贷部位与运行日志，而且可能被搜索引擎索引。这是刻意的选择（看板公开，只有设置区要密码）。旧版曾把明文 `data.json` 提交进仓库，那些内容仍可能留在 git 历史里。
 
 显示内容包括：钱包总额与分配（放贷中 / 挂单中 / 闲置）、总收益（已发布账本的累计实领，并标明日期范围）、每日实领折线、明细折叠列表，以及最近若干次机器人运行记录。
 

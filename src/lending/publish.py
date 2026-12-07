@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""产生 GitHub Pages 输出目录 docs/:写入 data.json,并把 src/web 的前端源同步过去。
+"""产生 GitHub Pages 输出目录 dashboard/:写入 data.json,并把 src/web 的前端源同步过去。
 
 内容:
   - Bitfinex 帐户状态(与本机仪表板相同,重用 dashboard.summary)
   - bot_run.log:这一轮机器人的输出(由 workflow 产生)
-  - 既有 docs/data.json 里的历史执行纪录(保留最近 MAX_RUNS 笔)
+  - 既有执行纪录(先读本地 dashboard/data.json,没有则从线上看板抓;保留最近 MAX_RUNS 笔)
   - config.json:让仪表板的设定页显示机器人实际在跑的参数
   - DASHBOARD_PASSWORD 的 PBKDF2 杂凑,供设定页比对密码
 
@@ -17,6 +17,7 @@ DASHBOARD_PASSWORD 必须够长够乱(默认产生 20 字符随机字符串),否
 一律来自 GitHub 登入,设定页本身不会、也不能改动 repo。
 
 环境变数:BFX_API_KEY / BFX_API_SECRET / DASHBOARD_PASSWORD / BOT_EXIT / DRY_RUN
+可选:PAGES_DATA_URL(线上看板 data.json 地址,用来接续执行纪录)
 """
 from __future__ import annotations
 
@@ -27,17 +28,20 @@ import os
 import sys
 import time
 
+import requests
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 from lending.bfx import Bitfinex, SCRIPT_DIR, load_dotenv
 from lending.dashboard import summary
 
-DOCS = SCRIPT_DIR / "docs"
+# 本机 / Actions 产出目录(已 gitignore;由 Actions 上传为 Pages artifact,不再提交进仓库)
+DASHBOARD = SCRIPT_DIR / "dashboard"
 WEB_SRC = SCRIPT_DIR / "src" / "web"
-DATA_PATH = DOCS / "data.json"
-LEGACY_ENC = DOCS / "data.enc"
+DATA_PATH = DASHBOARD / "data.json"
+LEGACY_ENC = DASHBOARD / "data.enc"
 LOG_PATH = SCRIPT_DIR / "bot_run.log"
+DEFAULT_PAGES_DATA_URL = "https://xifeng008.github.io/bitfinex-lending-bot/data.json"
 PBKDF2_ITERS = 300_000
 MAX_RUNS = 50
 MAX_LOG_CHARS = 8000
@@ -54,28 +58,41 @@ def password_digest(password: str) -> dict:
     }
 
 
-
 def sync_pages_assets() -> None:
-    """把 src/web 前端源复制到 docs/(Pages 输出)。只同步静态页,绝不改 data.json。"""
+    """把 src/web 前端源复制到 dashboard/(Pages 输出)。只同步静态页,绝不改 data.json。"""
     if not WEB_SRC.is_dir():
         return
-    DOCS.mkdir(exist_ok=True)
+    DASHBOARD.mkdir(exist_ok=True)
     for src in WEB_SRC.rglob("*"):
         if not src.is_file() or src.name == "data.json":
             continue
-        dest = DOCS / src.relative_to(WEB_SRC)
+        dest = DASHBOARD / src.relative_to(WEB_SRC)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
 
 
-def previous_runs() -> list[dict]:
-    if not DATA_PATH.exists():
-        return []
+def load_previous_payload() -> dict:
+    """读取上一版看板 payload:优先本地 dashboard/data.json,否则抓线上看板。"""
+    if DATA_PATH.exists():
+        try:
+            return json.loads(DATA_PATH.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001 — 档案损毁就改抓线上
+            print(f"读不到本地执行纪录,改从线上看板抓: {exc}")
+    url = os.environ.get("PAGES_DATA_URL", DEFAULT_PAGES_DATA_URL).strip()
+    if not url:
+        return {}
     try:
-        return json.loads(DATA_PATH.read_text(encoding="utf-8")).get("runs", [])
-    except Exception as exc:  # noqa: BLE001 — 档案损毁就重新开始
-        print(f"读不到既有执行纪录,重新开始: {exc}")
-        return []
+        resp = requests.get(url, timeout=30)
+        if resp.ok:
+            return resp.json()
+        print(f"线上看板 data.json HTTP {resp.status_code},重新开始执行纪录")
+    except Exception as exc:  # noqa: BLE001
+        print(f"抓取线上看板失败,重新开始执行纪录: {exc}")
+    return {}
+
+
+def previous_runs() -> list[dict]:
+    return load_previous_payload().get("runs", []) or []
 
 
 def main() -> int:
@@ -122,7 +139,7 @@ def main() -> int:
     else:
         print("警告: 未设定 DASHBOARD_PASSWORD,设定页将无法解锁")
 
-    DOCS.mkdir(exist_ok=True)
+    DASHBOARD.mkdir(exist_ok=True)
     sync_pages_assets()
     DATA_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     if LEGACY_ENC.exists():  # 旧的加密档已不再使用

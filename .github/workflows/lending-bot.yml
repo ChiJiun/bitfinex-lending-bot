@@ -18,7 +18,9 @@ on:
         default: 0
 
 permissions:
-  contents: write # 發佈儀表板資料需要
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: lending-bot
@@ -28,6 +30,8 @@ jobs:
   lend:
     runs-on: ubuntu-latest
     timeout-minutes: 358 # GitHub 單一工作上限 6 小時
+    outputs:
+      has_dashboard: ${{ steps.upload.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,19 +52,18 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
           # 排程觸發:長跑 340 分鐘(留餘裕給安裝與最後發佈);手動觸發:依輸入
           LOOP_MINUTES: ${{ github.event_name == 'schedule' && '340' || inputs.loop_minutes }}
-          PUBLISH_IN_LOOP: "1" # 長跑中每 publish_every_minutes 分鐘發佈一次儀表板
+          PUBLISH_IN_LOOP: "1" # 長跑中每 publish_every_minutes 分鐘寫一次本地 dashboard/ 並重讀 config
         # 輸出留一份到 bot_run.log 給儀表板顯示,並保留原始退出碼
         run: |
           set +e
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
           PYTHONPATH=src python -m lending.bot 2>&1 | tee bot_run.log
           code=${PIPESTATUS[0]}
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
 
-      # 就算機器人失敗也發佈,讓儀表板看得到錯誤 log
-      - name: Build dashboard data
+      # 就算機器人失敗也產生看板,讓儀表板看得到錯誤 log
+      - name: Build dashboard
+        id: publish
         if: always()
         env:
           BFX_API_KEY: ${{ secrets.BFX_API_KEY }}
@@ -70,16 +73,21 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
         run: PYTHONPATH=src python -m lending.publish
 
-      - name: Commit dashboard data
-        if: always()
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A docs
-          if git diff --cached --quiet; then
-            echo "儀表板資料無變化,不需 commit"
-            exit 0
-          fi
-          git commit -m "chore: update dashboard data"
-          git push || { git pull --rebase origin master && git push; }
+      - name: Upload Pages artifact
+        id: upload
+        if: always() && steps.publish.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dashboard
+
+  deploy:
+    needs: lend
+    if: always() && needs.lend.outputs.has_dashboard == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
