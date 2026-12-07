@@ -79,3 +79,31 @@ def test_plan_picks_better_market_and_falls_back():
     assert all(period == 7 for _, _, period, _ in plan)              # 尖峰鎖倉(仍不超過一週)
     assert bot.plan_new_offers(623, {2: [], 7: []}, 0, CFG) == []
     assert bot.plan_new_offers(100, bands, 0, CFG) == []
+
+
+def test_choose_pricing_bands_never_falls_back_to_empty_book_path():
+    fresh = {2: [0.0339, 0.0366, 0.0381], 7: [0.0339, 0.0366, 0.0381]}
+    cached = {2: [0.0340, 0.0360], 7: [0.0350, 0.0370]}
+    bands, mode = bot.choose_pricing_bands(fresh, cached)
+    assert mode == "fresh" and bands[7][-1] == 0.0381
+    bands, mode = bot.choose_pricing_bands(None, cached)
+    assert mode == "cached" and bands == cached and bands is not cached  # copy
+    bands, mode = bot.choose_pricing_bands({2: [], 7: []}, cached)
+    assert mode == "cached" and bands[2] == [0.0340, 0.0360]
+    bands, mode = bot.choose_pricing_bands(None, None)
+    assert mode == "none" and bands == {}
+    bands, mode = bot.choose_pricing_bands({2: [], 7: []}, {2: [], 7: []})
+    assert mode == "none" and bands == {}
+
+
+def test_remember_bands_keeps_last_good_snapshot():
+    bot._BANDS_CACHE.clear()
+    bot.remember_bands("fUST", {2: [], 7: []})
+    assert "fUST" not in bot._BANDS_CACHE
+    bot.remember_bands("fUST", {2: [0.03], 7: [0.0366]})
+    assert bot._BANDS_CACHE["fUST"][7] == [0.0366]
+    bot.remember_bands("fUST", {2: [0.031], 7: [0.037]})
+    assert bot._BANDS_CACHE["fUST"][7] == [0.037]
+    # empty refresh must not wipe the last good snapshot
+    bot.remember_bands("fUST", {2: [], 7: []})
+    assert bot._BANDS_CACHE["fUST"][7] == [0.037]

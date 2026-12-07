@@ -210,25 +210,60 @@ def plan_new_offers(available: float, bands: dict[int, list[float]], spike_rate_
 # ----------------------------------------------------------------------------
 # 市場資料
 # ----------------------------------------------------------------------------
-def market_bands(client: Bitfinex, symbol: str, cfg: dict) -> dict[int, list[float]]:
+def market_bands(client: Bitfinex, symbol: str, cfg: dict) -> dict[int, list[float]] | None:
     """最近 band_hours 小時內、各定價市場(天期)的實際成交利率分布。
 
     不能用 FRR(含過去鎖倉的長天期高利單,系統性高於當下成交價,掛那裡不會成交),
     也不能用訂單簿最低報價(等於當全市場最便宜的錢)。只有「真的成交過的價」能用。
-    取不到就回傳空字典,由呼叫端退回訂單簿定價。
+    取不到(HTTP 5xx/逾時、空資料、格式異常)時回傳 None,由呼叫端沿用進程內上一份
+    成交帶,並跳過本輪向下重掛;絕不再退回訂單簿最佳報價。
     """
     hours = float(cfg.get("band_hours", 4))
     periods = tuple(sorted({clamp_period(p) for p in cfg.get("markets", [2, 7])}))
     start = int(time.time() * 1000 - hours * 3_600_000)
     try:
         trades = client.public(f"trades/{symbol}/hist?limit={TRADES_LIMIT}&start={start}&sort=-1")
-    except Exception as exc:  # noqa: BLE001 — 公開行情失敗不該中斷放貸
-        log(f"{symbol}: 取成交紀錄失敗,改用訂單簿 — {exc}")
-        return {}
-    return group_rates(trades, periods)
+    except Exception as exc:  # noqa: BLE001 — 公開行情失敗不該中斷放貸,也不該砸到訂單簿
+        log(f"{symbol}: 取成交紀錄失敗,本輪不改用訂單簿 — {exc}")
+        return None
+    if not isinstance(trades, list):
+        log(f"{symbol}: 成交紀錄格式異常({type(trades).__name__}),本輪不改用訂單簿")
+        return None
+    bands = group_rates(trades, periods)
+    if not any(bands.values()):
+        log(f"{symbol}: 近 {hours:g} 小時無可用成交,本輪不改用訂單簿")
+        return None
+    return bands
 
 
+# 進程內上一份「真的成交過」的利率帶。長跑模式下跨輪保留,成交 API 掛掉時用來定價,
+# 並禁止本輪向下重掛,避免 Cloudflare 502 之類把掛單砸到訂單簿最低價。
+_BANDS_CACHE: dict[str, dict[int, list[float]]] = {}
 _SPIKE_CACHE: dict[str, tuple[float, float]] = {}
+
+
+def choose_pricing_bands(
+    fresh: dict[int, list[float]] | None,
+    cached: dict[int, list[float]] | None,
+) -> tuple[dict[int, list[float]], str]:
+    """挑選本輪定價用的成交帶。
+
+    回傳 (bands, mode):
+      - fresh: 本輪成交 API 成功,可依年齡遞減重掛
+      - cached: 成交暫時取不到,沿用進程內上一份;本輪不重掛既有掛單
+      - none: 既無新資料也無快取;本輪不重掛、也不依行情掛新單
+    刻意沒有訂單簿退回路徑。
+    """
+    if fresh is not None and any(fresh.values()):
+        return fresh, "fresh"
+    if cached is not None and any(cached.values()):
+        return {p: list(r) for p, r in cached.items()}, "cached"
+    return {}, "none"
+
+
+def remember_bands(symbol: str, bands: dict[int, list[float]]) -> None:
+    if any(bands.values()):
+        _BANDS_CACHE[symbol] = {p: list(r) for p, r in bands.items()}
 
 
 def spike_rate(client: Bitfinex, symbol: str, cfg: dict) -> float:
@@ -327,24 +362,29 @@ def run_currency(client: Bitfinex, currency: str, cfg: dict, dry_run: bool,
             f"已成交的放貸會依原本天期(最長 {MAX_PERIOD_DAYS} 天)自然到期回流")
         return
 
-    bands = market_bands(client, symbol, cfg)
-    floor_pct = float(cfg.get("min_daily_rate_pct", 0.0))
+    fresh_bands = market_bands(client, symbol, cfg)
+    if fresh_bands is not None:
+        remember_bands(symbol, fresh_bands)
+    bands, bands_mode = choose_pricing_bands(fresh_bands, _BANDS_CACHE.get(symbol))
     spike = spike_rate(client, symbol, cfg)
-    if not any(bands.values()):  # 成交紀錄取不到時退回訂單簿最佳報價
-        ticker = client.public(f"ticker/{symbol}")
-        ask = float(ticker[T_ASK] or 0) * 100
-        bands = {MIN_PERIOD_DAYS: [max(ask, floor_pct)]}
-        log(f"{currency}: 無成交紀錄,退回訂單簿最佳掛單 {ask:.4f}%/日")
-    if verbose:
+    if bands_mode == "cached":
+        log(f"{currency}: 成交紀錄暫時取不到,沿用進程內上一份成交帶定價;"
+            f"本輪不重掛既有掛單,等成交 API 恢復再開")
+    elif bands_mode == "none":
+        log(f"{currency}: 成交紀錄取不到且尚無成交帶快取,"
+            f"本輪跳過重掛與依行情掛新單(不退回訂單簿)")
+    if verbose and any(bands.values()):
+        src = "即時" if bands_mode == "fresh" else "快取"
         desc = ", ".join(
             f"{p}天 {percentile(r, 40):.4f}~{percentile(r, 90):.4f}%/日({len(r)}筆)"
             for p, r in sorted(bands.items()) if r)
-        log(f"{currency}: 成交帶 {desc};尖峰鎖倉門檻 {spike:.4f}%/日")
+        log(f"{currency}: 成交帶({src}) {desc};尖峰鎖倉門檻 {spike:.4f}%/日")
 
     # 1. 既有掛單:依年齡遞減目標價,偏高就撤單重掛(新單繼承年齡)
+    #    成交 API 失敗時不做向下重掛,避免把掛單砸到訂單簿最低價。
     tol = float(cfg.get("reprice_tolerance_pct", 2.0)) / 100
     repriced: set[int] = set()
-    for offer in offers:
+    for offer in (offers if bands_mode == "fresh" else []):
         oid = int(offer[O_ID])
         born = OFFER_BORN.setdefault(oid, float(offer[O_MTS_CREATED]))
         market = OFFER_MARKET.get(oid, MAX_PERIOD_DAYS if int(offer[O_PERIOD]) >= MAX_PERIOD_DAYS else MIN_PERIOD_DAYS)
