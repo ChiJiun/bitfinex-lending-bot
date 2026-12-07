@@ -14,15 +14,21 @@
 
 ## 代码结构
 
-| 文件 | 职责 |
+按职责分目录（根目录只保留 Actions / CLI 入口与配置）：
+
+| 路径 | 职责 |
 |---|---|
-| `bfx.py` | Bitfinex REST 客户端、字段常量、日志与 `.env` 读取 |
-| `pricing.py` | 定价纯函数（分位、拆单、成交带缓存选择），无网络 I/O |
-| `bot.py` | 拉行情、挂单/撤单编排、长跑循环、发布看板 |
-| `dashboard.py` + `dashboard.html` | 本机只读看板（`localhost:8899`） |
-| `publish.py` | 生成公开的 `docs/data.json` |
-| `docs/index.html` | GitHub Pages 公开看板前端 |
-| `test_bot.py` / `backtest.py` / `export_history.py` | 测试、回测、本机导出账务 |
+| `bot.py` / `publish.py` / `dashboard.py` | 薄入口，分别委托给 `lending.*`（GitHub Actions 仍调用根目录同名脚本） |
+| `lending/bfx.py` | Bitfinex REST 客户端、字段常量、日志与 `.env` 读取 |
+| `lending/pricing.py` | 定价纯函数（分位、拆单、成交带缓存选择），无网络 I/O |
+| `lending/bot.py` | 拉行情、挂单/撤单编排、长跑循环、触发发布看板 |
+| `lending/dashboard.py` | 本机只读看板服务（`localhost:8899`） |
+| `lending/publish.py` | 生成公开的 `docs/data.json` |
+| `web/local/dashboard.html` | 本机看板前端 |
+| `docs/index.html` + `docs/data.json` | GitHub Pages 公开看板前端与发布数据（Pages 源目录保持 `docs/`） |
+| `tests/` | 单元测试 |
+| `tools/backtest.py` / `tools/export_history.py` | 回测、本机导出账务 |
+| `config.json` | 策略与币种配置 |
 
 
 ---
@@ -78,7 +84,7 @@ ticker 的 FRR 是「已提供资金」的加权平均，含过去锁进去的�
 
 ### 回测（模型估计，看相对差距）
 
-`python backtest.py` 用 fUSD 2 天期与 7 天期的 15 分钟 K 线重播（公开接口，第一次会缓存到 `.cache/`）。成交条件是「该市场该 15 分钟的最高成交价 ≥ 挂单利率」；借方持有时间按内置的经验分布抽样。
+`python tools/backtest.py` 用 fUSD 2 天期与 7 天期的 15 分钟 K 线重播（公开接口，第一次会缓存到 `.cache/`）。成交条件是「该市场该 15 分钟的最高成交价 ≥ 挂单利率」；借方持有时间按内置的经验分布抽样。
 
 一次两年回测的相对结果（绝对值偏乐观，未计入 API 失败与排队优先权）：
 
@@ -119,7 +125,7 @@ n = max(1, min(n, 可用资金 ÷ min_offer_size))          ← 防呆
 | 按 2 天期市场定价，利率 ≥ 近一周 2 天期收盘价第 `spike_percentile`（90）分位 | `max_period_days`（7）天，尖峰锁仓 |
 | 按 2 天期市场定价，一般行情 | 2 天 |
 
-`MAX_PERIOD_DAYS = 7` 写在 `bot.py` 里，`max_period_days` 设更大也会被压回 7，送单前还有 `clamp_period` 检查。放贷一旦成交就不能提前收回，所以这条红线保证**资金最慢 7 天全部回到钱包**。
+`MAX_PERIOD_DAYS = 7` 写在 `lending/bfx.py` 里，`max_period_days` 设更大也会被压回 7，送单前还有 `clamp_period` 检查。放贷一旦成交就不能提前收回，所以这条红线保证**资金最慢 7 天全部回到钱包**。
 
 ## 五、请在交易所关掉原生自动放贷
 
@@ -171,7 +177,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 | 留一笔钱不放贷 | `reserve_amount` |
 | 加开币种 | 把对应币种的 `enabled` 改为 `true`，或按相同格式新增 |
 
-改完可以先跑 `python backtest.py` 看回测影响（见「本机测试」）。
+改完可以先跑 `python tools/backtest.py` 看回测影响（见「本机测试」）。
 
 ## 暂停与恢复
 
@@ -184,7 +190,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 暂停时机器人每轮只做两件事：**收回所有未成交的挂单**，然后停手不挂新单。
 看板照常更新，运行记录会显示「挂单已暂停」。
 
-长跑作业会按 `publish_every_minutes`（本仓库为 2 分钟）重读工作目录里的 `config.json`；发布看板时若工作树干净，会先 rebase 到 `origin/master`，因此你在 GitHub 上提交的配置，通常在下一轮发布之后生效。注意：正在跑的作业用的是启动时检出的 `bot.py`，**改 Python 代码需要重新派发作业**才会生效。
+长跑作业会按 `publish_every_minutes`（本仓库为 2 分钟）重读工作目录里的 `config.json`；发布看板时若工作树干净，会先 rebase 到 `origin/master`，因此你在 GitHub 上提交的配置，通常在下一轮发布之后生效。注意：正在跑的作业用的是启动时检出的 Python 代码（根目录入口 + `lending/`），**改 Python 代码需要重新派发作业**才会生效。
 
 **已经成交的放贷无法提前收回**，但天期上限 7 天，暂停后最慢一周资金全部回到钱包。可在看板「明细 → 放贷中」里看到期时间。
 
@@ -206,7 +212,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 
 ### 为什么设置不直接从网页存档
 
-如果让网页拿一个 GitHub Token 直接 commit，就必须给 Token `contents: write` 权限，也就能改 `bot.py`。而 `bot.py` 在 Actions 里带着 `BFX_API_KEY` / `BFX_API_SECRET` 执行。**公开网页上的 Token 一旦泄漏，等于交出放贷账户。**
+如果让网页拿一个 GitHub Token 直接 commit，就必须给 Token `contents: write` 权限，也就能改放贷代码。而机器人代码在 Actions 里带着 `BFX_API_KEY` / `BFX_API_SECRET` 执行。**公开网页上的 Token 一旦泄漏，等于交出放贷账户。**
 
 所以写入权限只走你自己的 GitHub 登录：网页负责把参数算好、生成 JSON，真正的「存档」由你在 GitHub 按下 Commit。
 
@@ -311,20 +317,18 @@ python -m pytest -q
 如果没有安装 pytest，也可以：
 
 ```
-python -c "import test_bot; import traceback
-failed=0
-for n in dir(test_bot):
+python -c "import tests.test_pricing as t; import traceback
+for n in dir(t):
     if n.startswith('test_'):
-        getattr(test_bot, n)()
-        print('OK', n)
+        getattr(t, n)()
 "
 ```
 
 回测（第一次会从公开 API 下载约 2 年的 15 分钟 K 线并缓存到 `.cache/`）：
 
 ```
-python backtest.py           # 旧版 vs 现行策略、不同执行频率
-python backtest.py --grid    # 加上参数扫描
+python tools/backtest.py           # 旧版 vs 现行策略、不同执行频率
+python tools/backtest.py --grid    # 加上参数扫描
 ```
 
 长跑模式本机试跑（DRY_RUN 下只打印动作）：
@@ -336,7 +340,7 @@ DRY_RUN=1 LOOP_MINUTES=5 python bot.py
 导出历史账务（可选，结果默认写到本机 `history/`，该目录已加入 `.gitignore`，不要提交到公开仓库）：
 
 ```
-python export_history.py            # 导出配置里的币种
-python export_history.py UST        # 只导出 USDT
+python tools/export_history.py            # 导出配置里的币种
+python tools/export_history.py UST        # 只导出 USDT
 ```
 

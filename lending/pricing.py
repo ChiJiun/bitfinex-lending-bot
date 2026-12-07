@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-from bfx import MAX_PERIOD_DAYS, MIN_PERIOD_DAYS, PT_PERIOD, PT_RATE
+from lending.bfx import MAX_PERIOD_DAYS, MIN_PERIOD_DAYS, PT_PERIOD, PT_RATE
 
 def clamp_period(days) -> int:
     """天期硬性限制在 [MIN_PERIOD_DAYS, MAX_PERIOD_DAYS],config 设错也不会锁仓超过一周。"""

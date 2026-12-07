@@ -11,28 +11,42 @@
   - 机器人每 cadence 分钟才行动一次(240 ≈ 旧版 GitHub 排程的实际频率,15 ≈ 长跑模式)
 
 用法:
-    py backtest.py                 # 比较「旧策略」与「现行策略」在不同执行频率下的年化
-    py backtest.py --grid          # 另外扫一组参数,看默认值在不在平坦的高原上
-    py backtest.py --capital 5000  # 换本金规模
+    python tools/backtest.py                 # 比较「旧策略」与「现行策略」在不同执行频率下的年化
+    python tools/backtest.py --grid          # 另外扫一组参数,看默认值在不在平坦的高原上
+    python tools/backtest.py --capital 5000  # 换本金规模
 
 所有结果都是模型估计,绝对值偏乐观(未计 API 失败、排队优先权),相对比较才有意义。
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
 import argparse
 import json
 import math
 import random
-import sys
 import time
 from collections import deque
-from pathlib import Path
 
 import requests
 
-import bot
+from lending.bfx import API_BASE, SCRIPT_DIR
+from lending.bot import load_config
+from lending.pricing import (
+    clamp_period,
+    percentile,
+    pick_period,
+    plan_new_offers,
+    split_amount,
+    target_rate,
+)
 
-CACHE = bot.SCRIPT_DIR / ".cache"
+CACHE = SCRIPT_DIR / ".cache"
 STEP = 900_000  # 15 分钟
 PAGES = 7       # 每页 10000 根 → 7 页约 2 年
 HOLD_P2 = [0.1, 0.3, 0.6, 0.8, 1.0, 1.2, 1.3, 2.0, 3.2, 4.4, 5.2, 10, 31, 40, 48, 48, 48, 48, 48, 48]
@@ -46,7 +60,7 @@ def candles(period: int) -> dict[int, list]:
         return {r[0]: r for r in json.loads(path.read_text())}
     rows, end = [], None
     for _ in range(PAGES):
-        url = f"{bot.API_BASE}/v2/candles/trade:15m:fUSD:p{period}/hist?limit=10000&sort=-1"
+        url = f"{API_BASE}/v2/candles/trade:15m:fUSD:p{period}/hist?limit=10000&sort=-1"
         r = requests.get(url + (f"&end={end}" if end else ""), timeout=60)
         if r.status_code == 429:
             time.sleep(65)
@@ -80,7 +94,7 @@ class Band:
         self._cache = {}
 
     def rates(self) -> list[float]:
-        """展开成「每笔一票」的利率清单,交给 bot.percentile 用。"""
+        """展开成「每笔一票」的利率清单,交给 percentile 用。"""
         if "rates" not in self._cache:
             out = []
             for _, c in self.q:
@@ -100,7 +114,7 @@ class Sim:
         self.start, self.end, self.rng = start, end, random.Random(seed)
         self.cash, self.offers, self.credits, self.fills = capital, [], [], []
         self.interest = self.lent_steps = self.offer_steps = 0.0
-        markets = {bot.clamp_period(p) for p in cfg.get("markets", [2, 7])}
+        markets = {clamp_period(p) for p in cfg.get("markets", [2, 7])}
         self.band = {p: Band(MARKET[p], cfg.get("band_hours", 4)) for p in MARKET if p in markets}
         self.spike_band = Band(MARKET[2], cfg.get("spike_lookback_hours", 168))
 
@@ -119,7 +133,7 @@ class Sim:
         if amount < self.cfg.get("min_offer_size", 150) or amount > self.cash + 1e-9:
             return
         self.cash -= amount
-        self.offers.append({"rate": rate, "period": bot.clamp_period(period), "amount": amount,
+        self.offers.append({"rate": rate, "period": clamp_period(period), "amount": amount,
                             "born": born or ts, "market": market})
 
     def run(self) -> dict:
@@ -169,11 +183,11 @@ def strat_legacy(sim: Sim, ts: int) -> None:
     if not b.active():
         return
     rates = b.rates()
-    base, top = max(bot.percentile(rates, 25), 0.018), bot.percentile(rates, 90)
+    base, top = max(percentile(rates, 25), 0.018), percentile(rates, 90)
     recent = [r for r, _, _ in sim.fills[-50:] if r >= 0.02]
     if recent and max(recent) > top:
         top = max(recent)
-    parts = bot.split_amount(sim.cash, cfg)
+    parts = split_amount(sim.cash, cfg)
     steps = max(1, int(cfg.get("num_ladder_steps", 4)))
     for k, amt in enumerate(parts):
         rung = k * steps // len(parts)
@@ -187,19 +201,19 @@ def strat_current(sim: Sim, ts: int) -> None:
     bands = {p: b.rates() for p, b in sim.band.items() if b.active()}
     if not bands:
         return
-    spike = bot.percentile(sim.spike_band.rates(), cfg.get("spike_percentile", 90)) if sim.spike_band.active() else 0.0
+    spike = percentile(sim.spike_band.rates(), cfg.get("spike_percentile", 90)) if sim.spike_band.active() else 0.0
     tol = cfg.get("reprice_tolerance_pct", 2) / 100
     for o in list(sim.offers):
         rates = bands.get(o["market"]) or next(iter(bands.values()))
         if not rates:
             continue
-        target = bot.target_rate(rates, cfg, (ts - o["born"]) / 60_000)
+        target = target_rate(rates, cfg, (ts - o["born"]) / 60_000)
         if o["rate"] > target * (1 + tol):
             sim.cancel(o)
-            sim.place(o["amount"], target, bot.pick_period(target, o["market"], spike, cfg), ts, o["born"], o["market"])
+            sim.place(o["amount"], target, pick_period(target, o["market"], spike, cfg), ts, o["born"], o["market"])
     if 0 < sim.cash < cfg.get("min_offer_size", 150) and sim.offers and cfg.get("consolidate_dust", True):
         sim.cancel(max(sim.offers, key=lambda o: o["born"]))
-    for amount, rate, period, market in bot.plan_new_offers(sim.cash, bands, spike, cfg):
+    for amount, rate, period, market in plan_new_offers(sim.cash, bands, spike, cfg):
         sim.place(amount, rate, period, ts, market=market)
 
 
@@ -230,7 +244,7 @@ def main() -> int:
             time.strftime('%Y-%m-%d', time.gmtime(max(MARKET[2]) / 1000)))
     print(f"回测区间 {span[0]} → {span[1]},本金 {args.capital:.0f}\n")
 
-    cfg = bot.load_config()["currencies"]["USD"]
+    cfg = load_config()["currencies"]["USD"]
     for cadence in (240, 15):
         show(f"旧策略(2 天期阶梯)   每 {cadence} 分钟行动", run(strat_legacy, cfg, args.capital, cadence))
         show(f"现行策略(双市场递减) 每 {cadence} 分钟行动", run(strat_current, cfg, args.capital, cadence))
