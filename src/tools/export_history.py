@@ -11,8 +11,8 @@
 不会因为 API 只回传最近 N 笔而遗失更早的纪录。
 
 用法:
-    python tools/export_history.py            # 导出 config.json 里所有币别(含未启用的)
-    python tools/export_history.py USD UST    # 只导出指定币别
+    python src/tools/export_history.py            # 导出 config.json 里所有币别(含未启用的)
+    python src/tools/export_history.py USD UST    # 只导出指定币别
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[1]
+_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _ROOT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))

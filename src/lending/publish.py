@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""产生仪表板资料 docs/data.json,供 GitHub Pages 显示。
+"""产生 GitHub Pages 输出目录 docs/:写入 data.json,并把 src/web 的前端源同步过去。
 
 内容:
   - Bitfinex 帐户状态(与本机仪表板相同,重用 dashboard.summary)
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
 import os
 import sys
 import time
@@ -34,6 +35,7 @@ from lending.bfx import Bitfinex, SCRIPT_DIR, load_dotenv
 from lending.dashboard import summary
 
 DOCS = SCRIPT_DIR / "docs"
+WEB_SRC = SCRIPT_DIR / "src" / "web"
 DATA_PATH = DOCS / "data.json"
 LEGACY_ENC = DOCS / "data.enc"
 LOG_PATH = SCRIPT_DIR / "bot_run.log"
@@ -51,6 +53,20 @@ def password_digest(password: str) -> dict:
         "iters": PBKDF2_ITERS,
         "hash": base64.b64encode(kdf.derive(password.encode())).decode(),
     }
+
+
+
+def sync_pages_assets() -> None:
+    """把 src/web 前端源复制到 docs/(Pages 输出)。只同步静态页,绝不改 data.json。"""
+    if not WEB_SRC.is_dir():
+        return
+    DOCS.mkdir(exist_ok=True)
+    for src in WEB_SRC.rglob("*"):
+        if not src.is_file() or src.name == "data.json":
+            continue
+        dest = DOCS / src.relative_to(WEB_SRC)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
 
 
 def previous_runs() -> list[dict]:
@@ -108,6 +124,7 @@ def main() -> int:
         print("警告: 未设定 DASHBOARD_PASSWORD,设定页将无法解锁")
 
     DOCS.mkdir(exist_ok=True)
+    sync_pages_assets()
     DATA_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     if LEGACY_ENC.exists():  # 旧的加密档已不再使用
         LEGACY_ENC.unlink()

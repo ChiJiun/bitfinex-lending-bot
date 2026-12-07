@@ -11,9 +11,9 @@
   - 机器人每 cadence 分钟才行动一次(240 ≈ 旧版 GitHub 排程的实际频率,15 ≈ 长跑模式)
 
 用法:
-    python tools/backtest.py                 # 比较「旧策略」与「现行策略」在不同执行频率下的年化
-    python tools/backtest.py --grid          # 另外扫一组参数,看默认值在不在平坦的高原上
-    python tools/backtest.py --capital 5000  # 换本金规模
+    python src/tools/backtest.py                 # 比较「旧策略」与「现行策略」在不同执行频率下的年化
+    python src/tools/backtest.py --grid          # 另外扫一组参数,看默认值在不在平坦的高原上
+    python src/tools/backtest.py --capital 5000  # 换本金规模
 
 所有结果都是模型估计,绝对值偏乐观(未计 API 失败、排队优先权),相对比较才有意义。
 """
@@ -22,7 +22,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[1]
+_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _ROOT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))

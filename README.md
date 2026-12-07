@@ -14,26 +14,28 @@
 
 ## 代码结构
 
-经典 `src/` 布局：业务代码集中在一个总目录里，再按模块拆分。根目录只留薄入口与配置；GitHub Pages 仍用 `docs/`。
+应用代码都在 `src/` 这一个总目录里，再按模块拆分：生产包、测试、工具、前端源互为同级子模块。根目录只留薄入口、配置，以及 GitHub Pages 的**发布输出目录** `docs/`（它不是源码模块，不能和 `src/` 里的应用代码同等看待）。
 
 ```
 .
 ├── bot.py / publish.py / dashboard.py   # 薄入口（把 src/ 加入路径后委托 lending.*）
 ├── config.json / requirements.txt
-├── src/lending/                         # 生产代码包
-│   ├── bfx.py                           # REST 客户端、字段常量、日志、.env
-│   ├── pricing.py                       # 定价纯函数（无网络 I/O）
-│   ├── bot.py                           # 挂单编排与长跑循环
-│   ├── dashboard.py + dashboard.html    # 本机只读看板（localhost:8899）
-│   └── publish.py                       # 生成 docs/data.json
-├── docs/                                # GitHub Pages（公开看板）
-│   ├── index.html                       # 页面骨架
-│   ├── css/app.css                      # 样式
-│   ├── js/app.js                        # 前端逻辑
-│   └── data.json                        # 发布数据（机器人写入）
-├── tests/                               # 单元测试
-└── tools/                               # backtest / export_history
+├── src/                                 # 唯一的应用源码树
+│   ├── lending/                         # 生产代码包
+│   │   ├── bfx.py                       # REST 客户端、字段常量、日志、.env
+│   │   ├── pricing.py                   # 定价纯函数（无网络 I/O）
+│   │   ├── bot.py                       # 挂单编排与长跑循环
+│   │   ├── dashboard.py + dashboard.html# 本机只读看板（localhost:8899）
+│   │   └── publish.py                   # 写 docs/data.json，并把 src/web 同步到 docs/
+│   ├── tests/                           # 单元测试
+│   ├── tools/                           # backtest / export_history
+│   └── web/                             # 公开看板前端源（index.html、css/、js/）
+└── docs/                                # GitHub Pages 发布输出（非源码）
+    ├── index.html / css/ / js/          # 由 publish 从 src/web 复制
+    └── data.json                        # 机器人写入的账户数据
 ```
+
+改公开看板请编辑 `src/web/`。发布脚本会把静态文件复制到 `docs/`，**不会**用源码覆盖较新的 `docs/data.json`。
 
 
 ---
@@ -89,7 +91,7 @@ ticker 的 FRR 是「已提供资金」的加权平均，含过去锁进去的�
 
 ### 回测（模型估计，看相对差距）
 
-`python tools/backtest.py` 用 fUSD 2 天期与 7 天期的 15 分钟 K 线重播（公开接口，第一次会缓存到 `.cache/`）。成交条件是「该市场该 15 分钟的最高成交价 ≥ 挂单利率」；借方持有时间按内置的经验分布抽样。
+`python src/tools/backtest.py` 用 fUSD 2 天期与 7 天期的 15 分钟 K 线重播（公开接口，第一次会缓存到 `.cache/`）。成交条件是「该市场该 15 分钟的最高成交价 ≥ 挂单利率」；借方持有时间按内置的经验分布抽样。
 
 一次两年回测的相对结果（绝对值偏乐观，未计入 API 失败与排队优先权）：
 
@@ -182,7 +184,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 | 留一笔钱不放贷 | `reserve_amount` |
 | 加开币种 | 把对应币种的 `enabled` 改为 `true`，或按相同格式新增 |
 
-改完可以先跑 `python tools/backtest.py` 看回测影响（见「本机测试」）。
+改完可以先跑 `python src/tools/backtest.py` 看回测影响（见「本机测试」）。
 
 ## 暂停与恢复
 
@@ -267,7 +269,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 
 网址：<https://xifeng008.github.io/bitfinex-lending-bot/>
 
-机器人大约每 2 分钟把「账户状态 + 配置 + 运行日志」发布成 `docs/data.json`；公开页为 `docs/index.html` + `docs/css/app.css` + `docs/js/app.js`，直接读取该 JSON。页面本身大约每 60 秒自动刷新一次（请硬刷新一次以加载最新前端；GitHub Pages 对 `index.html` 仍有约 10 分钟缓存）。
+机器人大约每 2 分钟把「账户状态 + 配置 + 运行日志」写入 `docs/data.json`，并把 `src/web` 的前端源同步到 `docs/`（Pages 只读该输出目录）。页面本身大约每 60 秒自动刷新一次（请硬刷新一次以加载最新前端；GitHub Pages 对 `index.html` 仍有约 10 分钟缓存）。
 
 > **这份数据是公开的。** 仓库和 GitHub Pages 都公开，任何人打开网址都能看到钱包余额、每日利息、放贷部位与运行日志，而且可能被搜索引擎索引。这是刻意的选择（看板公开，只有设置区要密码）。已经推上公开仓库的明文数据会留在 git 历史里。
 
@@ -322,7 +324,7 @@ python -m pytest -q
 如果没有安装 pytest，也可以：
 
 ```
-python -c "import tests.test_pricing as t; import traceback
+PYTHONPATH=src python -c "import tests.test_pricing as t; import traceback
 for n in dir(t):
     if n.startswith('test_'):
         getattr(t, n)()
@@ -332,8 +334,8 @@ for n in dir(t):
 回测（第一次会从公开 API 下载约 2 年的 15 分钟 K 线并缓存到 `.cache/`）：
 
 ```
-python tools/backtest.py           # 旧版 vs 现行策略、不同执行频率
-python tools/backtest.py --grid    # 加上参数扫描
+python src/tools/backtest.py           # 旧版 vs 现行策略、不同执行频率
+python src/tools/backtest.py --grid    # 加上参数扫描
 ```
 
 长跑模式本机试跑（DRY_RUN 下只打印动作）：
@@ -345,7 +347,7 @@ DRY_RUN=1 LOOP_MINUTES=5 python bot.py
 导出历史账务（可选，结果默认写到本机 `history/`，该目录已加入 `.gitignore`，不要提交到公开仓库）：
 
 ```
-python tools/export_history.py            # 导出配置里的币种
-python tools/export_history.py UST        # 只导出 USDT
+python src/tools/export_history.py            # 导出配置里的币种
+python src/tools/export_history.py UST        # 只导出 USDT
 ```
 

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>绿叶放贷 · 资金一览</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0f0c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<link rel="stylesheet" href="css/app.css" />
+
+</head>
+<body>
+<header class="top">
+  <div class="top-main">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">🍃</div>
+      <div>
+        <h1>绿叶放贷</h1>
+        <p>资金一览 · 个人看板</p>
+      </div>
+    </div>
+    <div class="tools">
+      <select id="ccy" class="ccy" aria-label="选择币种"></select>
+      <button type="button" class="refresh-btn" id="refreshBtn" onclick="refresh(true)" title="重新读取看板数据" aria-label="刷新数据">
+        <span class="sym" aria-hidden="true">↻</span><span class="txt">刷新</span>
+      </button>
+    </div>
+  </div>
+  <div class="status-line" id="statusLine">同步中…</div>
+</header>
+
+<main>
+  <div id="error"></div>
+
+  <div id="view-overview" class="view">
+    <div class="desk">
+      <div>
+        <section class="hero">
+          <div class="hero-top">
+            <div class="eyebrow"><b id="heroCcy">USDT</b>资金钱包</div>
+            <div class="chip-soft" id="heroShare">–</div>
+          </div>
+          <div class="balance" id="heroTotal">–<span class="balance-unit" id="heroUnit"></span></div>
+          <div class="earn-line" id="heroSub"></div>
+          <div class="alloc" id="alloc"></div>
+          <div class="bar" id="allocBar" aria-hidden="true"></div>
+        </section>
+        <section class="kpis" id="kpis"></section>
+      </div>
+      <div>
+        <section class="panel earn-panel">
+          <div class="panel-h">
+            <h2>收益详情</h2>
+            <div class="chips" id="rangeChips"></div>
+          </div>
+          <div class="earn-cards" id="earnCards"></div>
+          <div class="sec" id="chartTitle" hidden>每日实领</div>
+          <div id="dayList" class="daylist" hidden></div>
+          <div id="chartWrap"><canvas id="chart"></canvas></div>
+          <div class="hint" id="chartHint"></div>
+          <div class="sec" style="margin-top:14px">每日收益</div>
+          <div class="earn-table-wrap">
+            <table class="earn-table" id="earnTable"></table>
+          </div>
+          <div class="earn-actions">
+            <button type="button" class="linkish" id="csvBtn" onclick="downloadEarnCsv()">下载 CSV</button>
+          </div>
+          <div class="hint" id="feeNote"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-detail" class="view" hidden>
+    <details class="raw-toggle" id="lentFold">
+      <summary id="lentSummary">放贷中 · 加载中…</summary>
+      <div id="lentGroups"></div>
+    </details>
+    <details class="raw-toggle" id="lentTableFold">
+      <summary id="lentTableSummary">展开逐笔明细表</summary>
+      <div id="lentTable"></div>
+    </details>
+    <details class="raw-toggle" id="offerFold">
+      <summary id="offerSummary">挂单等待成交</summary>
+      <div id="offerTable"></div>
+    </details>
+    <details class="raw-toggle" id="runsFold">
+      <summary id="runsSummary">运行记录</summary>
+      <div id="runsFull"></div>
+    </details>
+  </div>
+
+  <div id="view-settings" class="view" hidden>
+    <div class="sec">参数设置</div>
+    <div id="cfgLock">
+      <span>🔒 修改参数需要密码</span>
+      <input id="cfgPw" type="password" placeholder="设置密码" autocomplete="current-password">
+      <button type="button" class="primary" onclick="unlockSettings()">解锁</button>
+      <span id="cfgErr"></span>
+    </div>
+    <div id="cfgPanel" hidden>
+      <div class="note">
+        改动下方字段会即时生成新的 <code>config.json</code>。点「复制设置」后打开「在 GitHub 编辑」，
+        全选粘贴并 Commit；机器人下次读取配置（长跑中约每 15 分钟）就会生效。<br>
+        本页面<strong>不会、也不能</strong>直接改仓库 —— 写入权限一律走你自己的 GitHub 登录。
+      </div>
+      <div id="cfgForm"></div>
+      <textarea id="cfgJson" readonly spellcheck="false"></textarea>
+      <div class="actions">
+        <button type="button" class="primary" onclick="copyCfg()">复制设置</button>
+        <a href="https://github.com/xifeng008/bitfinex-lending-bot/edit/master/config.json"
+           target="_blank" rel="noopener"><button type="button" class="ghost">在 GitHub 编辑 ↗</button></a>
+        <button type="button" class="ghost" onclick="renderSettings(true)">还原成当前设置</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>绿叶放贷 · 数据时间 <span id="updatedFoot">–</span></footer>
+
+<nav class="nav" aria-label="主导航">
+  <button type="button" class="on" data-view="overview" onclick="setView('overview')"><span class="ico">◎</span>总览</button>
+  <button type="button" data-view="detail" onclick="setView('detail')"><span class="ico">☰</span>明细</button>
+  <button type="button" data-view="settings" onclick="setView('settings')"><span class="ico">⚙</span>设置</button>
+</nav>
+
+<script src="js/app.js"></script>
+
+</body>
+</html>
