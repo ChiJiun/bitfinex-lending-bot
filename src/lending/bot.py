@@ -341,7 +341,12 @@ def publish_dashboard() -> None:
             if rebase.returncode != 0:
                 _git("rebase", "--abort")
                 log("发布前 rebase 失败,改以目前 HEAD 继续产生仪表板资料")
-    subprocess.run([sys.executable, str(SCRIPT_DIR / "publish.py")], check=False, env=env)
+    src = str(SCRIPT_DIR / "src")
+    env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    subprocess.run(
+        [sys.executable, "-m", "lending.publish"],
+        check=False, env=env, cwd=SCRIPT_DIR,
+    )
     _git("add", "-A", "docs")
     if _git("diff", "--cached", "--quiet").returncode == 0:
         return

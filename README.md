@@ -14,14 +14,26 @@
 
 ## 代码结构
 
-应用代码都在 `src/` 这一个总目录里，再按模块拆分：生产包、测试、工具、前端源互为同级子模块。根目录只留薄入口、配置，以及 GitHub Pages 的**发布输出目录** `docs/`（它不是源码模块，不能和 `src/` 里的应用代码同等看待）。
+应用代码都在 `src/` 里，按职责分成四个子目录：生产包、测试、工具、前端源。根目录只放说明、配置、依赖声明、GitHub Actions 工作流，以及 GitHub Pages 的**发布输出** `docs/`（它不是源码，不能和 `src/` 里的应用代码同等看待；目录必须叫 `docs/`，因为分支部署只允许 `/` 或 `/docs`）。
+
+本机推荐在仓库根目录设置 `PYTHONPATH=src`（或先 `pip install -e .`），再用 `python -m` 启动：
+
+```
+PYTHONPATH=src python -m lending.bot         # 放贷机器人
+PYTHONPATH=src python -m lending.publish     # 把账户数据与前端写进 docs/
+PYTHONPATH=src python -m lending.dashboard   # 本机只读看板（http://localhost:8899）
+```
+
+GitHub Actions 同样用 `PYTHONPATH=src python -m lending.bot` / `python -m lending.publish` 启动。
 
 ```
 .
-├── bot.py / publish.py / dashboard.py   # 薄入口（把 src/ 加入路径后委托 lending.*）
-├── config.json / requirements.txt
+├── README.md                            # 项目说明
+├── config.json                          # 放贷参数
+├── requirements.txt / pyproject.toml / pytest.ini
+├── .github/workflows/lending-bot.yml    # Actions 长跑与看板发布
 ├── src/                                 # 唯一的应用源码树
-│   ├── lending/                         # 生产代码包
+│   ├── lending/                         # 生产代码包（用 python -m lending.* 启动）
 │   │   ├── bfx.py                       # REST 客户端、字段常量、日志、.env
 │   │   ├── pricing.py                   # 定价纯函数（无网络 I/O）
 │   │   ├── bot.py                       # 挂单编排与长跑循环
@@ -30,14 +42,14 @@
 │   ├── tests/                           # 单元测试
 │   ├── tools/                           # backtest / export_history
 │   └── web/                             # 公开看板前端源（index.html、css/、js/）
-└── docs/                                # GitHub Pages 发布输出（非源码）
+└── docs/                                # GitHub Pages 发布输出（必须叫 docs/，不是说明文档，见 docs/README.md）
     ├── index.html / css/ / js/          # 由 publish 从 src/web 复制
     └── data.json                        # 机器人写入的账户数据
 ```
 
 改公开看板请编辑 `src/web/`。发布脚本会把静态文件复制到 `docs/`，**不会**用源码覆盖较新的 `docs/data.json`。
 
-`docs/index.html`、`docs/css/`、`docs/js/` 与 `src/web/` 内容相同，但**不是可删的多余副本**：GitHub Pages 目前从分支的 `/docs` 目录发布；OAuth 令牌没有 `workflow` 权限，无法改成 Actions 部署后再把这些输出文件从版本库拿掉。在能改 Pages 部署方式之前，必须保留它们，否则公开看板会 404。
+`docs/` 必须保持这个名字：GitHub Pages 从分支部署时，源目录只允许仓库根 `/` 或 `/docs`。本仓库是 `master` + `/docs`，公开看板在 <https://xifeng008.github.io/bitfinex-lending-bot/>。`docs/index.html`、`docs/css/`、`docs/js/` 与 `src/web/` 内容相同，但**不是可删的多余副本**；改名或拿掉会导致公开看板 404。
 
 
 ---
@@ -257,7 +269,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 [`.github/workflows/lending-bot.yml`](.github/workflows/lending-bot.yml) 大约每 15 分钟**尝试**启动一个工作，但真正的检查频率不靠排程本身：每个工作在 `LOOP_MINUTES=340` 分钟内每 60 秒检查一次。`concurrency` 保证同时只有一个工作在跑，前一个结束后下一个接手。
 
 - **公开仓库**：Actions 分钟数通常足够 24 小时长跑
-- **私人仓库**：每月免费分钟有限，往往不够全天长跑。需要把排程触发的 `LOOP_MINUTES` 改成 `0`，或改在自己的机器上跑 `LOOP_MINUTES=1440 python bot.py`
+- **私人仓库**：每月免费分钟有限，往往不够全天长跑。需要把排程触发的 `LOOP_MINUTES` 改成 `0`，或改在自己的机器上跑 `LOOP_MINUTES=1440 PYTHONPATH=src python -m lending.bot`
 
 手动触发（workflow_dispatch）时，请显式填写 `loop_minutes`（本仓库正式运行用 340），并保持 `dry_run=false`。若填 0，则只跑一轮就结束，适合测试。
 
@@ -294,7 +306,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 ## 本机看板
 
 ```
-python dashboard.py
+PYTHONPATH=src python -m lending.dashboard
 ```
 
 会在本机打开 <http://localhost:8899>，数据直接来自 Bitfinex API，不经过第三方、不对外公开，每 60 秒更新。需要本机 `.env` 或环境变量里的读取权限密钥。
@@ -315,7 +327,7 @@ BFX_API_SECRET=你的secret
 DRY_RUN=1
 ```
 
-执行 `python bot.py`。`DRY_RUN=1` 只会打印将要执行的动作，不会真正下单或取消。
+执行 `PYTHONPATH=src python -m lending.bot`。`DRY_RUN=1` 只会打印将要执行的动作，不会真正下单或取消。
 
 单元测试（纯函数：定价、拆单、天期上限）：
 
@@ -343,7 +355,7 @@ python src/tools/backtest.py --grid    # 加上参数扫描
 长跑模式本机试跑（DRY_RUN 下只打印动作）：
 
 ```
-DRY_RUN=1 LOOP_MINUTES=5 python bot.py
+DRY_RUN=1 LOOP_MINUTES=5 PYTHONPATH=src python -m lending.bot
 ```
 
 导出历史账务（可选，结果默认写到本机 `history/`，该目录已加入 `.gitignore`，不要提交到公开仓库）：

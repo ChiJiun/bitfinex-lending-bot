@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bitfinex-lending-bot"
+version = "0.1.0"
+description = "Bitfinex funding lending bot"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "cryptography>=42",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["lending*"]

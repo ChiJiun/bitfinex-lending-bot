@@ -2,7 +2,7 @@
 """本机收益仪表板:即时显示 Bitfinex 放贷成交状况与利润。
 
 用法:
-    py dashboard.py     # 启动后自动打开 http://localhost:8899
+    PYTHONPATH=src python -m lending.dashboard   # 启动后自动打开 http://localhost:8899
 
 需要 .env(或环境变量)里的 BFX_API_KEY / BFX_API_SECRET,读取权限即可。
 数据直接从 Bitfinex API 取得,不经过任何第三方服务器。

@@ -54,7 +54,7 @@ jobs:
           set +e
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          python bot.py 2>&1 | tee bot_run.log
+          PYTHONPATH=src python -m lending.bot 2>&1 | tee bot_run.log
           code=${PIPESTATUS[0]}
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
@@ -68,7 +68,7 @@ jobs:
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
           BOT_EXIT: ${{ steps.bot.outputs.exit_code || '1' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
-        run: python publish.py
+        run: PYTHONPATH=src python -m lending.publish
 
       - name: Commit dashboard data
         if: always()

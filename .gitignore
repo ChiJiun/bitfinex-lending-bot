@@ -8,3 +8,6 @@ __pycache__/
 
 # 本机导出的账务，不要提交到公开仓库
 history/
+
+# pip install -e . 产生的包装元数据
+*.egg-info/
