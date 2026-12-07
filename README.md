@@ -14,24 +14,23 @@
 
 ## 代码结构
 
-布局对齐「核心包 + 薄入口 + 分层前端」：根目录只留入口与配置，业务在 `lending/`，公开看板在 `docs/`（GitHub Pages 源目录），测试与工具分开。
+经典 `src/` 布局：业务代码集中在一个总目录里，再按模块拆分。根目录只留薄入口与配置；GitHub Pages 仍用 `docs/`。
 
 ```
 .
-├── bot.py / publish.py / dashboard.py   # 薄入口 → lending.*
+├── bot.py / publish.py / dashboard.py   # 薄入口（把 src/ 加入路径后委托 lending.*）
 ├── config.json / requirements.txt
-├── lending/                             # 生产代码包
+├── src/lending/                         # 生产代码包
 │   ├── bfx.py                           # REST 客户端、字段常量、日志、.env
 │   ├── pricing.py                       # 定价纯函数（无网络 I/O）
 │   ├── bot.py                           # 挂单编排与长跑循环
-│   ├── dashboard.py                     # 本机只读看板服务
+│   ├── dashboard.py + dashboard.html    # 本机只读看板（localhost:8899）
 │   └── publish.py                       # 生成 docs/data.json
 ├── docs/                                # GitHub Pages（公开看板）
 │   ├── index.html                       # 页面骨架
 │   ├── css/app.css                      # 样式
 │   ├── js/app.js                        # 前端逻辑
 │   └── data.json                        # 发布数据（机器人写入）
-├── web/local/dashboard.html             # 本机看板前端（localhost:8899）
 ├── tests/                               # 单元测试
 └── tools/                               # backtest / export_history
 ```
@@ -131,7 +130,7 @@ n = max(1, min(n, 可用资金 ÷ min_offer_size))          ← 防呆
 | 按 2 天期市场定价，利率 ≥ 近一周 2 天期收盘价第 `spike_percentile`（90）分位 | `max_period_days`（7）天，尖峰锁仓 |
 | 按 2 天期市场定价，一般行情 | 2 天 |
 
-`MAX_PERIOD_DAYS = 7` 写在 `lending/bfx.py` 里，`max_period_days` 设更大也会被压回 7，送单前还有 `clamp_period` 检查。放贷一旦成交就不能提前收回，所以这条红线保证**资金最慢 7 天全部回到钱包**。
+`MAX_PERIOD_DAYS = 7` 写在 `src/lending/bfx.py` 里，`max_period_days` 设更大也会被压回 7，送单前还有 `clamp_period` 检查。放贷一旦成交就不能提前收回，所以这条红线保证**资金最慢 7 天全部回到钱包**。
 
 ## 五、请在交易所关掉原生自动放贷
 
@@ -196,7 +195,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 暂停时机器人每轮只做两件事：**收回所有未成交的挂单**，然后停手不挂新单。
 看板照常更新，运行记录会显示「挂单已暂停」。
 
-长跑作业会按 `publish_every_minutes`（本仓库为 2 分钟）重读工作目录里的 `config.json`；发布看板时若工作树干净，会先 rebase 到 `origin/master`，因此你在 GitHub 上提交的配置，通常在下一轮发布之后生效。注意：正在跑的作业用的是启动时检出的 Python 代码（根目录入口 + `lending/`），**改 Python 代码需要重新派发作业**才会生效。
+长跑作业会按 `publish_every_minutes`（本仓库为 2 分钟）重读工作目录里的 `config.json`；发布看板时若工作树干净，会先 rebase 到 `origin/master`，因此你在 GitHub 上提交的配置，通常在下一轮发布之后生效。注意：正在跑的作业用的是启动时检出的 Python 代码（根目录入口 + `src/lending/`），**改 Python 代码需要重新派发作业**才会生效。
 
 **已经成交的放贷无法提前收回**，但天期上限 7 天，暂停后最慢一周资金全部回到钱包。可在看板「明细 → 放贷中」里看到期时间。
 

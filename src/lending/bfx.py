@@ -15,8 +15,8 @@ from pathlib import Path
 import requests
 
 API_BASE = "https://api.bitfinex.com"
-# 仓库根目录(config.json / docs / web 都在这里;本文件在 lending/ 下)
-REPO_ROOT = Path(__file__).resolve().parents[1]
+# 仓库根目录(config.json / docs 都在这里;本文件在 src/lending/ 下)
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = REPO_ROOT  # 兼容旧名
 MAX_PERIOD_DAYS = 7          # 流动性红线:任何挂单天期都不得超过一周
 MIN_PERIOD_DAYS = 2          # Bitfinex 最短放贷天期

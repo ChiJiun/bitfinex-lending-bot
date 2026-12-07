@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import json
 import threading
 import time
@@ -184,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _load_index_html() -> str:
-    return (SCRIPT_DIR / "web" / "local" / "dashboard.html").read_text(encoding="utf-8")
+    return (Path(__file__).resolve().parent / "dashboard.html").read_text(encoding="utf-8")
 
 
 INDEX_HTML = _load_index_html()
