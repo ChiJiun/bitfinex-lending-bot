@@ -1,4 +1,4 @@
-"""bot.py 纯函数的单元测试:定价、拆单、天期上限。执行:py -m pytest -q"""
+"""pricing.py / bot.py 纯函数单元测试:定价、拆单、天期上限。执行:python -m pytest -q"""
 import bot
 
 CFG = {

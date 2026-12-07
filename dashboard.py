@@ -2,10 +2,10 @@
 """本机收益仪表板:即时显示 Bitfinex 放贷成交状况与利润。
 
 用法:
-    py dashboard.py     # 启动后自动开启 http://localhost:8899
+    py dashboard.py     # 启动后自动打开 http://localhost:8899
 
-需要 .env(或环境变数)里的 BFX_API_KEY / BFX_API_SECRET,读取权限即可。
-资料直接从 Bitfinex API 取得,不经过任何第三方服务器。
+需要 .env(或环境变量)里的 BFX_API_KEY / BFX_API_SECRET,读取权限即可。
+数据直接从 Bitfinex API 取得,不经过任何第三方服务器。
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import time
 import webbrowser
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import bot
@@ -179,146 +180,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-INDEX_HTML = """<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-<meta charset="utf-8">
-<title>绿叶放贷仪表板 🍃</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-<style>
-  :root { --green: #16a34a; --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid #334155; }
-  h1 { font-size: 20px; margin: 0; flex: 1; }
-  select, button { background: var(--card); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
-  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .card { background: var(--card); border-radius: 12px; padding: 16px; }
-  .card .label { color: var(--muted); font-size: 13px; }
-  .card .value { font-size: 22px; font-weight: 600; margin-top: 6px; }
-  .card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
-  .green { color: var(--green); }
-  section { margin-top: 28px; }
-  h2 { font-size: 16px; color: var(--muted); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; }
-  th, td { padding: 10px 14px; text-align: right; font-size: 14px; }
-  th { background: #263548; color: var(--muted); font-weight: 500; }
-  th:first-child, td:first-child { text-align: left; }
-  tr + tr td { border-top: 1px solid #2c3d52; }
-  .empty { color: var(--muted); padding: 18px; text-align: center; }
-  #chartWrap { background: var(--card); border-radius: 12px; padding: 16px; height: 280px; }
-  #error { color: #f87171; margin-top: 12px; white-space: pre-wrap; }
-  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #14532d; color: #86efac; }
-  .badge.idle { background: #334155; color: var(--muted); }
-  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 20px; }
-</style>
-</head>
-<body>
-<header>
-  <h1>🍃 绿叶放贷仪表板</h1>
-  <select id="ccy"></select>
-  <button onclick="load()">重新整理</button>
-</header>
-<main>
-  <div class="cards">
-    <div class="card"><div class="label">Funding 钱包总额</div><div class="value" id="balance">–</div><div class="sub" id="available"></div></div>
-    <div class="card"><div class="label">放贷中(已成交)</div><div class="value green" id="lentTotal">–</div><div class="sub" id="lentRate"></div></div>
-    <div class="card"><div class="label">今日利息</div><div class="value green" id="today">–</div><div class="sub" id="d7"></div></div>
-    <div class="card"><div class="label">近 30 日利息</div><div class="value green" id="d30">–</div><div class="sub" id="estApr"></div></div>
-  </div>
-  <div id="error"></div>
-  <section>
-    <h2>每日利息(近 60 天)</h2>
-    <div id="chartWrap"><canvas id="chart"></canvas></div>
-  </section>
-  <section>
-    <h2>放贷中部位</h2>
-    <div id="lentTable"></div>
-  </section>
-  <section>
-    <h2>挂单中(等待成交)</h2>
-    <div id="offerTable"></div>
-  </section>
-</main>
-<footer>资料直接来自 Bitfinex API,每 60 秒自动更新 · 更新时间 <span id="updated">–</span></footer>
-<script>
-let chart;
-const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-const ts = ms => ms ? new Date(ms).toLocaleString("zh-TW", { hour12: false }) : "–";
+def _load_index_html() -> str:
+    return (Path(__file__).resolve().parent / "dashboard.html").read_text(encoding="utf-8")
 
-function table(headers, rows) {
-  if (!rows.length) return '<div class="card empty">目前没有资料</div>';
-  return `<table><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>` +
-    rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + "</table>";
-}
 
-async function load() {
-  const ccy = document.getElementById("ccy").value;
-  const err = document.getElementById("error");
-  err.textContent = "";
-  let d;
-  try {
-    const r = await fetch("/api/summary?ccy=" + encodeURIComponent(ccy));
-    d = await r.json();
-    if (!r.ok) throw new Error(d.error || r.status);
-  } catch (e) { err.textContent = "读取失败:" + e.message; return; }
-
-  document.getElementById("balance").textContent = fmt(d.balance) + " " + d.currency;
-  document.getElementById("available").textContent = "闲置可挂出:" + fmt(d.available);
-  document.getElementById("lentTotal").textContent = fmt(d.lent.total);
-  document.getElementById("lentRate").textContent =
-    d.lent.total ? `加权 ${fmt(d.lent.weighted_rate_pct, 4)}%/日 · 年化 ${fmt(d.lent.apr_pct, 1)}%` : "";
-  document.getElementById("today").textContent = "+" + fmt(d.earnings.today, 4);
-  document.getElementById("d7").textContent = "近 7 日:+" + fmt(d.earnings.d7, 2);
-  document.getElementById("d30").textContent = "+" + fmt(d.earnings.d30, 2);
-  document.getElementById("estApr").textContent = "估算年化 " + fmt(d.earnings.est_apr_pct, 1) + "%";
-
-  document.getElementById("lentTable").innerHTML = table(
-    ["状态", "金额", "日利率", "年化", "天数", "开始", "到期"],
-    d.lent.items.map(p => [
-      p.used ? '<span class="badge">生息中</span>' : '<span class="badge idle">已提供</span>',
-      fmt(p.amount), fmt(p.rate_pct, 4) + "%", fmt(p.apr_pct, 1) + "%",
-      p.period, ts(p.opened_ms), ts(p.expires_ms),
-    ]));
-
-  document.getElementById("offerTable").innerHTML = table(
-    ["挂单时间", "金额", "日利率", "年化", "天数"],
-    d.offers.map(o => [ts(o.created_ms), fmt(o.amount), fmt(o.rate_pct, 4) + "%",
-                       fmt(o.apr_pct, 1) + "%", o.period]));
-
-  const labels = d.earnings.daily.map(x => x.date.slice(5));
-  const values = d.earnings.daily.map(x => x.amount);
-  if (chart) chart.destroy();
-  chart = new Chart(document.getElementById("chart"), {
-    type: "bar",
-    data: { labels, datasets: [{ data: values, backgroundColor: "#16a34a", borderRadius: 3 }] },
-    options: {
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { color: "#94a3b8", maxTicksLimit: 15 }, grid: { display: false } },
-        y: { ticks: { color: "#94a3b8" }, grid: { color: "#2c3d52" } },
-      },
-    },
-  });
-  document.getElementById("updated").textContent = new Date().toLocaleTimeString("zh-TW", { hour12: false });
-}
-
-async function init() {
-  const cfg = await (await fetch("/api/config")).json();
-  const sel = document.getElementById("ccy");
-  sel.innerHTML = cfg.currencies.map(c => `<option>${c}</option>`).join("");
-  sel.onchange = load;
-  await load();
-  setInterval(load, 60_000);
-}
-init();
-</script>
-</body>
-</html>
-"""
+INDEX_HTML = _load_index_html()
 
 
 def main() -> int:
@@ -329,7 +195,7 @@ def main() -> int:
     key = os.environ.get("BFX_API_KEY", "")
     secret = os.environ.get("BFX_API_SECRET", "")
     if not key or not secret:
-        print("错误: 请在 .env 或环境变数设定 BFX_API_KEY / BFX_API_SECRET")
+        print("错误: 请在 .env 或环境变量设定 BFX_API_KEY / BFX_API_SECRET")
         return 1
 
     config = json.loads((bot.SCRIPT_DIR / "config.json").read_text(encoding="utf-8"))

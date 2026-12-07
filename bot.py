@@ -2,7 +2,7 @@
 """Bitfinex 绿叶放贷自动挂单机器人。
 
 每一轮(单次或在 LOOP_MINUTES 内每隔 LOOP_INTERVAL_SECONDS 重复):
-  1. 读取 config.json 与 API 金钥(环境变数 BFX_API_KEY / BFX_API_SECRET)
+  1. 读取 config.json 与 API 金钥(环境变量 BFX_API_KEY / BFX_API_SECRET)
   2. 对每个启用的币别:
      a. 抓全市场最近几小时的实际成交,分别整理出 2 天期与 7 天期的成交利率分布
      b. 已挂未成交的单:依「挂了多久」把目标价从高分位往低分位递减,偏高就撤单重挂
@@ -13,36 +13,52 @@
 挂单天期硬性上限 MAX_PERIOD_DAYS(7 天),config 设更大也会被压回来,确保资金流动性。
 设 DRY_RUN=1 只会印出将执行的动作,不会真的下单/取消。
 """
+
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import math
 import os
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-import requests
-
-API_BASE = "https://api.bitfinex.com"
-SCRIPT_DIR = Path(__file__).resolve().parent
-MAX_PERIOD_DAYS = 7          # 流动性红线:任何挂单天期都不得超过一周
-MIN_PERIOD_DAYS = 2          # Bitfinex 最短放贷天期
-TRADES_LIMIT = 10000         # 公开成交端点单次最多回传笔数
-
-# funding ticker 栏位索引 (https://docs.bitfinex.com/reference/rest-public-ticker)
-T_FRR, T_BID, T_ASK = 0, 1, 4
-# 公开 funding 成交栏位索引 (https://docs.bitfinex.com/reference/rest-public-trades)
-PT_MTS, PT_AMOUNT, PT_RATE, PT_PERIOD = 1, 2, 3, 4
-# funding offer 栏位索引 (https://docs.bitfinex.com/reference/rest-auth-funding-offers)
-O_ID, O_MTS_CREATED, O_AMOUNT, O_RATE, O_PERIOD = 0, 2, 4, 14, 15
-# wallet 栏位索引 (https://docs.bitfinex.com/reference/rest-auth-wallets)
-W_TYPE, W_CURRENCY, W_BALANCE, W_AVAILABLE = 0, 1, 2, 4
-# funding credit/loan 栏位索引 (https://docs.bitfinex.com/reference/rest-auth-funding-credits)
-C_ID, C_AMOUNT, C_RATE, C_PERIOD, C_RENEW = 0, 5, 11, 12, 18
+from bfx import (
+    API_BASE,
+    C_AMOUNT,
+    C_ID,
+    C_PERIOD,
+    C_RATE,
+    C_RENEW,
+    MAX_PERIOD_DAYS,
+    MIN_PERIOD_DAYS,
+    O_AMOUNT,
+    O_ID,
+    O_MTS_CREATED,
+    O_PERIOD,
+    O_RATE,
+    SCRIPT_DIR,
+    TRADES_LIMIT,
+    W_AVAILABLE,
+    W_BALANCE,
+    W_CURRENCY,
+    W_TYPE,
+    Bitfinex,
+    load_dotenv,
+    log,
+)
+from pricing import (
+    _BANDS_CACHE,
+    choose_pricing_bands,
+    clamp_period,
+    decayed_percentile,
+    group_rates,
+    percentile,
+    pick_period,
+    plan_new_offers,
+    remember_bands,
+    split_amount,
+    target_rate,
+)
 
 # 挂单「出生时间」与定价市场。撤单重挂会换新 ID,靠这张表让新单继承旧单的年龄,
 # 递减定价才不会每次重挂都从最高分位重来。只存在内存里,长跑模式下跨轮有效。
@@ -50,166 +66,6 @@ OFFER_BORN: dict[int, float] = {}
 OFFER_MARKET: dict[int, int] = {}
 
 
-def log(msg: str) -> None:
-    print(time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()) + f" | {msg}", flush=True)
-
-
-def load_dotenv(path: Path) -> None:
-    """读取 .env(本机测试用),已存在的环境变数不覆盖。"""
-    if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip())
-
-
-class Bitfinex:
-    def __init__(self, key: str, secret: str):
-        # 环境变数/Secrets 有时会混入 BOM 或空白,一律清掉
-        self.key = key.strip().lstrip("﻿")
-        self.secret = secret.strip().lstrip("﻿").encode()
-        self.session = requests.Session()
-        self._last_nonce = 0
-
-    def _nonce(self) -> str:
-        nonce = int(time.time() * 1_000_000)
-        if nonce <= self._last_nonce:
-            nonce = self._last_nonce + 1
-        self._last_nonce = nonce
-        return str(nonce)
-
-    def public(self, path: str):
-        r = self.session.get(f"{API_BASE}/v2/{path}", timeout=30)
-        if r.status_code != 200:
-            raise RuntimeError(f"GET {path} -> HTTP {r.status_code}: {r.text}")
-        return r.json()
-
-    def auth(self, path: str, body: dict | None = None):
-        raw = json.dumps(body or {})
-        nonce = self._nonce()
-        payload = f"/api/v2/{path}{nonce}{raw}"
-        sig = hmac.new(self.secret, payload.encode(), hashlib.sha384).hexdigest()
-        headers = {
-            "Content-Type": "application/json",
-            "bfx-nonce": nonce,
-            "bfx-apikey": self.key,
-            "bfx-signature": sig,
-        }
-        r = self.session.post(f"{API_BASE}/v2/{path}", data=raw, headers=headers, timeout=30)
-        if r.status_code != 200:
-            raise RuntimeError(f"POST {path} -> HTTP {r.status_code}: {r.text}")
-        return r.json()
-
-
-# ----------------------------------------------------------------------------
-# 纯函数:定价、拆单、天期。没有 I/O,方便回测与测试共用。
-# ----------------------------------------------------------------------------
-def clamp_period(days) -> int:
-    """天期硬性限制在 [MIN_PERIOD_DAYS, MAX_PERIOD_DAYS],config 设错也不会锁仓超过一周。"""
-    try:
-        days = int(days)
-    except (TypeError, ValueError):
-        days = MIN_PERIOD_DAYS
-    return max(MIN_PERIOD_DAYS, min(MAX_PERIOD_DAYS, days))
-
-
-def percentile(sorted_rates: list[float], q: float) -> float:
-    """已排序利率序列的第 q 分位(每笔成交一票,不以金额加权,免得单笔巨量主导)。"""
-    if not sorted_rates:
-        return 0.0
-    q = max(0.0, min(100.0, q))
-    return sorted_rates[min(len(sorted_rates) - 1, int(len(sorted_rates) * q / 100))]
-
-
-def group_rates(trades: list, periods: tuple[int, ...]) -> dict[int, list[float]]:
-    """把公开成交依天期分组,回传 {天期: 已排序日利率%}。"""
-    out: dict[int, list[float]] = {p: [] for p in periods}
-    for t in trades:
-        try:
-            p = int(t[PT_PERIOD])
-        except (TypeError, ValueError, IndexError):
-            continue
-        if p in out and t[PT_RATE]:
-            out[p].append(abs(float(t[PT_RATE])) * 100)
-    for p in out:
-        out[p].sort()
-    return out
-
-
-def decayed_percentile(start_q: float, floor_q: float, decay_minutes: float, age_minutes: float) -> float:
-    """挂单刚送出时用 start_q 分位,随年龄线性降到 floor_q;decay_minutes<=0 表示不递减。"""
-    if decay_minutes <= 0 or age_minutes <= 0:
-        return start_q
-    return start_q - (start_q - floor_q) * min(1.0, age_minutes / decay_minutes)
-
-
-def target_rate(rates: list[float], cfg: dict, age_minutes: float, rung: int = 0) -> float:
-    """某市场(已排序成交利率)上,年龄 age_minutes、第 rung 层挂单的目标日利率%。"""
-    q = decayed_percentile(float(cfg.get("start_percentile", 90)),
-                           float(cfg.get("floor_percentile", 40)),
-                           float(cfg.get("decay_minutes", 240)), age_minutes)
-    q = min(99.0, q + rung * float(cfg.get("rung_spread_percentile", 0)))
-    return max(percentile(rates, q), float(cfg.get("min_daily_rate_pct", 0.0)))
-
-
-def split_amount(available: float, cfg: dict) -> list[float]:
-    """把可用资金等分成多笔,每笔介于 [min_offer_size, max_offer_size],金额截到分为止。
-
-    先用「资金 ÷ 最小额」决定笔数再等分,天然不会产生低于最小额的零头单;
-    金额一律无条件舍去到 0.01,总和才不会因浮点尾差超过余额被交易所拒单。
-    """
-    min_size = float(cfg.get("min_offer_size", 150))
-    max_size = float(cfg.get("max_offer_size", 0)) or None
-    steps = max(1, int(cfg.get("num_ladder_steps", 4)))
-    if available < min_size:
-        return []
-    n = min(steps, int(available // min_size))
-    if max_size:
-        n = max(n, math.ceil(available / max_size))
-    n = max(1, min(n, int(available // min_size)))
-    chunk = math.floor(available / n * 100) / 100
-    return [chunk] * n if chunk >= min_size else []
-
-
-def pick_period(rate_pct: float, market: int, spike_rate_pct: float, cfg: dict) -> int:
-    """天期:7 天期市场成交的就是 7 天;2 天期市场的单,只有利率高到「近一周尖峰」才锁满上限。"""
-    max_days = clamp_period(cfg.get("max_period_days", MAX_PERIOD_DAYS))
-    if market >= MAX_PERIOD_DAYS:
-        return min(max_days, clamp_period(market))
-    if spike_rate_pct > 0 and rate_pct >= spike_rate_pct:
-        return max_days
-    return MIN_PERIOD_DAYS
-
-
-def plan_new_offers(available: float, bands: dict[int, list[float]], spike_rate_pct: float,
-                    cfg: dict) -> list[tuple[float, float, int, int]]:
-    """新资金的挂单计划:[(金额, 日利率%, 天期, 定价市场), ...]。
-
-    每一笔都在有成交纪录的市场中挑「目前目标价最高」的那个。7 天期市场通常比 2 天期
-    高 15~70%,但不是每个时刻都有成交;没有的时候自然退回 2 天期。
-    """
-    plan = []
-    for rung, amount in enumerate(split_amount(available, cfg)):
-        best = None
-        for market, rates in bands.items():
-            if not rates:
-                continue
-            rate = target_rate(rates, cfg, 0.0, rung)
-            if best is None or rate > best[0]:
-                best = (rate, market)
-        if best is None:
-            break
-        rate, market = best
-        plan.append((amount, rate, pick_period(rate, market, spike_rate_pct, cfg), market))
-    return plan
-
-
-# ----------------------------------------------------------------------------
-# 市场资料
-# ----------------------------------------------------------------------------
 def market_bands(client: Bitfinex, symbol: str, cfg: dict) -> dict[int, list[float]] | None:
     """最近 band_hours 小时内、各定价市场(天期)的实际成交利率分布。
 
@@ -236,34 +92,7 @@ def market_bands(client: Bitfinex, symbol: str, cfg: dict) -> dict[int, list[flo
     return bands
 
 
-# 进程内上一份「真的成交过」的利率带。长跑模式下跨轮保留,成交 API 挂掉时用来定价,
-# 并禁止本轮向下重挂,避免 Cloudflare 502 之类把挂单砸到订单簿最低价。
-_BANDS_CACHE: dict[str, dict[int, list[float]]] = {}
 _SPIKE_CACHE: dict[str, tuple[float, float]] = {}
-
-
-def choose_pricing_bands(
-    fresh: dict[int, list[float]] | None,
-    cached: dict[int, list[float]] | None,
-) -> tuple[dict[int, list[float]], str]:
-    """挑选本轮定价用的成交带。
-
-    回传 (bands, mode):
-      - fresh: 本轮成交 API 成功,可依年龄递减重挂
-      - cached: 成交暂时取不到,沿用进程内上一份;本轮不重挂既有挂单
-      - none: 既无新资料也无缓存;本轮不重挂、也不依行情挂新单
-    刻意没有订单簿退回路径。
-    """
-    if fresh is not None and any(fresh.values()):
-        return fresh, "fresh"
-    if cached is not None and any(cached.values()):
-        return {p: list(r) for p, r in cached.items()}, "cached"
-    return {}, "none"
-
-
-def remember_bands(symbol: str, bands: dict[int, list[float]]) -> None:
-    if any(bands.values()):
-        _BANDS_CACHE[symbol] = {p: list(r) for p, r in bands.items()}
 
 
 def spike_rate(client: Bitfinex, symbol: str, cfg: dict) -> float:
@@ -560,7 +389,7 @@ def main() -> int:
     secret = os.environ.get("BFX_API_SECRET", "")
     dry_run = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
     if not key or not secret:
-        log("错误: 请设定 BFX_API_KEY / BFX_API_SECRET 环境变数")
+        log("错误: 请设定 BFX_API_KEY / BFX_API_SECRET 环境变量")
         return 1
     if dry_run:
         log("DRY_RUN 模式:只显示动作,不会真的下单")

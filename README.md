@@ -11,6 +11,20 @@
 
 机器人只会调用放贷挂单与撤单接口（`auth/w/funding/offer/submit`、`auth/w/funding/offer/cancel`），**不会**提现、转账或做现货交易。请给 API 密钥同样收紧权限。
 
+
+## 代码结构
+
+| 文件 | 职责 |
+|---|---|
+| `bfx.py` | Bitfinex REST 客户端、字段常量、日志与 `.env` 读取 |
+| `pricing.py` | 定价纯函数（分位、拆单、成交带缓存选择），无网络 I/O |
+| `bot.py` | 拉行情、挂单/撤单编排、长跑循环、发布看板 |
+| `dashboard.py` + `dashboard.html` | 本机只读看板（`localhost:8899`） |
+| `publish.py` | 生成公开的 `docs/data.json` |
+| `docs/index.html` | GitHub Pages 公开看板前端 |
+| `test_bot.py` / `backtest.py` / `export_history.py` | 测试、回测、本机导出账务 |
+
+
 ---
 
 # 挂单策略
