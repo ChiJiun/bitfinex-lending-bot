@@ -14,21 +14,27 @@
 
 ## 代码结构
 
-按职责分目录（根目录只保留 Actions / CLI 入口与配置）：
+布局对齐「核心包 + 薄入口 + 分层前端」：根目录只留入口与配置，业务在 `lending/`，公开看板在 `docs/`（GitHub Pages 源目录），测试与工具分开。
 
-| 路径 | 职责 |
-|---|---|
-| `bot.py` / `publish.py` / `dashboard.py` | 薄入口，分别委托给 `lending.*`（GitHub Actions 仍调用根目录同名脚本） |
-| `lending/bfx.py` | Bitfinex REST 客户端、字段常量、日志与 `.env` 读取 |
-| `lending/pricing.py` | 定价纯函数（分位、拆单、成交带缓存选择），无网络 I/O |
-| `lending/bot.py` | 拉行情、挂单/撤单编排、长跑循环、触发发布看板 |
-| `lending/dashboard.py` | 本机只读看板服务（`localhost:8899`） |
-| `lending/publish.py` | 生成公开的 `docs/data.json` |
-| `web/local/dashboard.html` | 本机看板前端 |
-| `docs/index.html` + `docs/data.json` | GitHub Pages 公开看板前端与发布数据（Pages 源目录保持 `docs/`） |
-| `tests/` | 单元测试 |
-| `tools/backtest.py` / `tools/export_history.py` | 回测、本机导出账务 |
-| `config.json` | 策略与币种配置 |
+```
+.
+├── bot.py / publish.py / dashboard.py   # 薄入口 → lending.*
+├── config.json / requirements.txt
+├── lending/                             # 生产代码包
+│   ├── bfx.py                           # REST 客户端、字段常量、日志、.env
+│   ├── pricing.py                       # 定价纯函数（无网络 I/O）
+│   ├── bot.py                           # 挂单编排与长跑循环
+│   ├── dashboard.py                     # 本机只读看板服务
+│   └── publish.py                       # 生成 docs/data.json
+├── docs/                                # GitHub Pages（公开看板）
+│   ├── index.html                       # 页面骨架
+│   ├── css/app.css                      # 样式
+│   ├── js/app.js                        # 前端逻辑
+│   └── data.json                        # 发布数据（机器人写入）
+├── web/local/dashboard.html             # 本机看板前端（localhost:8899）
+├── tests/                               # 单元测试
+└── tools/                               # backtest / export_history
+```
 
 
 ---
@@ -262,7 +268,7 @@ Bitfinex 网页里的 Auto-Renew 会用「利率 0（跟随 FRR）」把整笔�
 
 网址：<https://xifeng008.github.io/bitfinex-lending-bot/>
 
-机器人大约每 2 分钟把「账户状态 + 配置 + 运行日志」发布成 `docs/data.json`，网页直接读取。页面本身大约每 60 秒自动刷新一次（请硬刷新一次以加载最新前端；GitHub Pages 对 `index.html` 仍有约 10 分钟缓存）。
+机器人大约每 2 分钟把「账户状态 + 配置 + 运行日志」发布成 `docs/data.json`；公开页为 `docs/index.html` + `docs/css/app.css` + `docs/js/app.js`，直接读取该 JSON。页面本身大约每 60 秒自动刷新一次（请硬刷新一次以加载最新前端；GitHub Pages 对 `index.html` 仍有约 10 分钟缓存）。
 
 > **这份数据是公开的。** 仓库和 GitHub Pages 都公开，任何人打开网址都能看到钱包余额、每日利息、放贷部位与运行日志，而且可能被搜索引擎索引。这是刻意的选择（看板公开，只有设置区要密码）。已经推上公开仓库的明文数据会留在 git 历史里。
 
