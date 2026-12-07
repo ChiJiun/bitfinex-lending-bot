@@ -290,77 +290,35 @@ def _git(*args: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True)
 
 
-def _git_tree_clean() -> bool:
-    status = _git("status", "--porcelain")
-    return status.returncode == 0 and not (status.stdout or "").strip()
+def pull_remote_config() -> None:
+    """长跑中拉取 origin/master 上的 config.json,让网页提交的参数能生效。
 
-
-def _rebase_keep_new_dashboard_data() -> bool:
-    """Rebase onto origin/master. On docs/data.json conflicts keep the commit being
-    replayed (newly generated dashboard data). During rebase that version is --theirs.
-    Other conflicted files keep upstream (--ours). Returns True if HEAD is clean after.
+    不再 rebase 整个分支、也不再把看板资料 commit 回仓库;公开站由 Actions
+    在作业结束时用 upload-pages-artifact / deploy-pages 发布。
     """
-    pull = _git("pull", "--rebase", "origin", "master")
-    if pull.returncode == 0:
-        return True
-    unmerged = _git("diff", "--name-only", "--diff-filter=U")
-    conflicted = [p.strip() for p in (unmerged.stdout or "").splitlines() if p.strip()]
-    if not conflicted:
-        _git("rebase", "--abort")
-        log(f"发布仪表板 rebase 失败且无冲突档: {(pull.stderr or pull.stdout or '').strip()}")
-        return False
-    for path in conflicted:
-        if path == "docs/data.json":
-            # rebase: --theirs = 正在重放的 commit = 刚产生的 data.json
-            _git("checkout", "--theirs", "--", path)
-        else:
-            _git("checkout", "--ours", "--", path)
-        _git("add", "--", path)
-    cont = subprocess.run(
-        ["git", "-c", "core.editor=true", "rebase", "--continue"],
-        cwd=SCRIPT_DIR, check=False, capture_output=True, text=True,
-    )
-    if cont.returncode != 0:
-        _git("rebase", "--abort")
-        log(f"发布仪表板 rebase --continue 失败: {(cont.stderr or cont.stdout or '').strip()}")
-        return False
-    return True
+    fetch = _git("fetch", "origin", "master")
+    if fetch.returncode != 0:
+        log(f"拉取 origin/master 失败: {(fetch.stderr or fetch.stdout or '').strip()}")
+        return
+    checkout = _git("checkout", "origin/master", "--", "config.json")
+    if checkout.returncode != 0:
+        log(f"更新 config.json 失败: {(checkout.stderr or checkout.stdout or '').strip()}")
 
 
 def publish_dashboard() -> None:
-    """长跑模式下定期把仪表板资料发布出去(等同 workflow 的 publish + commit 步骤)。
+    """长跑模式下定期写出本地 dashboard/(供作业结束时上传 Pages)。
 
-    先在干净工作树上 rebase 到 origin/master,再产生新的 data.json 并 commit,
-    避免长跑中与其他 commit 抢同一个单行 JSON 档时 push 一直失败、看板卡住。
+    同时尝试拉取远程 config.json。公开站的更新改由 workflow 的
+    upload-pages-artifact + deploy-pages 完成,不再 git commit / push。
     """
+    pull_remote_config()
     env = dict(os.environ, BOT_EXIT="0")
-    if _git_tree_clean():
-        fetch = _git("fetch", "origin", "master")
-        if fetch.returncode == 0:
-            rebase = _git("rebase", "origin/master")
-            if rebase.returncode != 0:
-                _git("rebase", "--abort")
-                log("发布前 rebase 失败,改以目前 HEAD 继续产生仪表板资料")
     src = str(SCRIPT_DIR / "src")
     env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     subprocess.run(
         [sys.executable, "-m", "lending.publish"],
         check=False, env=env, cwd=SCRIPT_DIR,
     )
-    _git("add", "-A", "docs")
-    if _git("diff", "--cached", "--quiet").returncode == 0:
-        return
-    commit = _git("commit", "-m", "chore: update dashboard data")
-    if commit.returncode != 0:
-        log(f"发布仪表板 commit 失败: {(commit.stderr or commit.stdout or '').strip()}")
-        return
-    if _git("push").returncode == 0:
-        return
-    if not _rebase_keep_new_dashboard_data():
-        return
-    push = _git("push")
-    if push.returncode != 0:
-        log(f"发布仪表板 push 仍失败: {(push.stderr or push.stdout or '').strip()}")
 
 
 def run_once(client: Bitfinex, config: dict, dry_run: bool, verbose: bool) -> bool:
